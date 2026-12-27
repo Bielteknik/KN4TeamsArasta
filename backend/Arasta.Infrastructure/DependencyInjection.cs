@@ -1,0 +1,64 @@
+using Arasta.Application.Audit;
+using Arasta.Application.Auth;
+using Arasta.Application.Storage;
+using Arasta.Infrastructure.Audit;
+using Arasta.Infrastructure.Auth;
+using Arasta.Infrastructure.Identity;
+using Arasta.Infrastructure.Persistence;
+using Arasta.Infrastructure.Storage;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Arasta.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddArastaInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+
+        services.AddDbContext<ArastaDbContext>((sp, options) =>
+        {
+            var config = sp.GetRequiredService<IConfiguration>();
+            var connectionString = config.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException(
+                    "ConnectionStrings:DefaultConnection is not configured.");
+            }
+
+            options.UseNpgsql(connectionString, npgsql =>
+                npgsql.MigrationsHistoryTable("__ef_migrations_history"));
+        });
+
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.SignIn.RequireConfirmedEmail = false;
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<ApplicationRole>()
+            .AddEntityFrameworkStores<ArastaDbContext>()
+            .AddSignInManager()
+            .AddDefaultTokenProviders();
+
+        services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+        services.AddSingleton<IObjectStorageService, UnconfiguredObjectStorageService>();
+        services.AddScoped<IAuditLogService, EfAuditLogService>();
+
+        return services;
+    }
+}

@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Arasta.Api/Arasta.Api.csproj" />
+  <Project Path="Arasta.Application/Arasta.Application.csproj" />
+  <Project Path="Arasta.Domain/Arasta.Domain.csproj" />
+  <Project Path="Arasta.Infrastructure/Arasta.Infrastructure.csproj" />
+  <Project Path="Arasta.IntegrationTests/Arasta.IntegrationTests.csproj" />
+  <Project Path="Arasta.UnitTests/Arasta.UnitTests.csproj" />
+</Solution>

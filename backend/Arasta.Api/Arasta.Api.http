@@ -1,0 +1,6 @@
+@Arasta.Api_HostAddress = http://localhost:5132
+
+GET {{Arasta.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
