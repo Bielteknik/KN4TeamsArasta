@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, ArrowUpRight, UserCheck, UserPlus } from 'lucide-react';
+import { AlertCircle, MapPin, ArrowUpRight, RefreshCw, UserCheck, UserPlus } from 'lucide-react';
 import { ArtisanStore, Product } from '../types/mall';
 import { MediaFrame } from './MediaFrame';
 
@@ -10,6 +10,9 @@ interface FeaturedStoresSectionProps {
   onToggleFollow: (storeId: string) => void;
   onOpenStore: (storeId: string) => void;
   onSelectProduct?: (product: Product) => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export const FeaturedStoresSection: React.FC<FeaturedStoresSectionProps> = ({
@@ -19,11 +22,15 @@ export const FeaturedStoresSection: React.FC<FeaturedStoresSectionProps> = ({
   onToggleFollow,
   onOpenStore,
   onSelectProduct,
+  isLoading = false,
+  error = null,
+  onRetry,
 }) => {
   const [viewMode, setViewMode] = useState<'flagship' | 'all'>('flagship');
 
   const flagshipStores = stores.filter((s) => s.isDemoFlagship);
-  const visibleStores = viewMode === 'flagship' ? flagshipStores : stores;
+  const effectiveFlagships = flagshipStores.length > 0 ? flagshipStores : stores.slice(0, 4);
+  const visibleStores = viewMode === 'flagship' ? effectiveFlagships : stores;
 
   return (
     <section
@@ -57,7 +64,7 @@ export const FeaturedStoresSection: React.FC<FeaturedStoresSectionProps> = ({
                   : 'border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:border-[var(--theme-primary)]'
               }`}
             >
-              Öne Çıkan {flagshipStores.length} Mağaza
+              Öne Çıkan {effectiveFlagships.length} Mağaza
             </button>
             <button
               type="button"
@@ -73,6 +80,54 @@ export const FeaturedStoresSection: React.FC<FeaturedStoresSectionProps> = ({
           </div>
         </div>
 
+        {error ? (
+          <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-[var(--theme-accent)] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-[var(--theme-text)]">
+                  Mağazalar yüklenemedi
+                </p>
+                <p className="text-xs text-[var(--theme-text-muted)] mt-1">{error}</p>
+              </div>
+            </div>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors shrink-0 self-start sm:self-auto"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Tekrar Dene</span>
+              </button>
+            )}
+          </div>
+        ) : isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[16/10] bg-[var(--theme-surface-muted)]" />
+                <div className="p-5 space-y-3">
+                  <div className="h-4 w-2/3 rounded bg-[var(--theme-surface-muted)]" />
+                  <div className="h-3 w-full rounded bg-[var(--theme-surface-muted)]" />
+                  <div className="h-9 w-full rounded bg-[var(--theme-surface-muted)]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : visibleStores.length === 0 ? (
+          <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center">
+            <p className="text-sm font-semibold text-[var(--theme-text)]">
+              Henüz yayınlanmış mağaza bulunmuyor
+            </p>
+            <p className="text-xs text-[var(--theme-text-muted)] mt-1">
+              Onaylı ve açık üretici mağazaları burada listelenecektir.
+            </p>
+          </div>
+        ) : (
         <div
           className={
             viewMode === 'flagship'
@@ -224,6 +279,7 @@ export const FeaturedStoresSection: React.FC<FeaturedStoresSectionProps> = ({
             );
           })}
         </div>
+        )}
       </div>
     </section>
   );

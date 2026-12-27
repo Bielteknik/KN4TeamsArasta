@@ -11,7 +11,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { CATEGORIES, IMAGES } from '../data/mallData';
-import { CategorySlug, Product } from '../types/mall';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import { CategoryItem, CategorySlug, Product } from '../types/mall';
 
 export type HeroSlideKind = 'photo' | 'video' | 'collection' | 'workshop';
 
@@ -94,6 +95,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
 interface HeroSectionProps {
   productCount: number;
   storeCount: number;
+  categories?: CategoryItem[];
   spotlightProduct?: Product;
   slides?: HeroSlideItem[];
   autoPlayIntervalMs?: number;
@@ -108,6 +110,7 @@ interface HeroSectionProps {
 export const HeroSection: React.FC<HeroSectionProps> = ({
   productCount,
   storeCount,
+  categories,
   spotlightProduct,
   slides = DEFAULT_HERO_SLIDES,
   autoPlayIntervalMs = 6500,
@@ -416,7 +419,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                         Kategoriyi Keşfet
                       </p>
                       <p className="text-sm font-bold text-white mt-0.5">
-                        {CATEGORIES.find((c) => c.slug === activeSlide.featuredCategorySlug)?.name ?? 'Zanaat Seçkisi'}
+                        {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).find((c) => c.slug === activeSlide.featuredCategorySlug)?.name ?? 'Zanaat Seçkisi'}
                       </p>
                     </div>
                     <ArrowUpRight className="w-4 h-4 text-[#F0E3BF] shrink-0" />
@@ -546,7 +549,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
           <div className="flex items-baseline gap-2.5 lg:border-l lg:border-[var(--theme-border)] lg:pl-6">
             <span className="tabular-nums text-base font-bold text-[var(--theme-text)] leading-none">
-              {CATEGORIES.length}
+              {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).length}
             </span>
             <span className="truncate">Zanaat &amp; Çarşı Kategorisi</span>
           </div>

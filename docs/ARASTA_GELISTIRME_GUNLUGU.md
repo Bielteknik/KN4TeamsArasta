@@ -4,6 +4,26 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 27 Aralık 2026 — PHASE 09.2 Kapanış ve Frontend Katalog Entegrasyonu (Tamamlandı)
+- **Backend Görünürlük ve Hiyerarşi Sertleştirmesi:**
+  - `CollectionsController.GetBySlugOrId` ve `CategoriesController.GetBySlugOrId` uçlarına anonim erişimde `IsActive` / `IsPublished` / `IsArchived` kontrolü eklendi (Admin olmayan kullanıcılar için `404`).
+  - `ProductsController.GetPublicProducts` `categorySlug` filtresi üst kategori seçildiğinde alt kategorideki ürünleri de kapsayacak şekilde (`ParentCategory.Slug`) genişletildi.
+- **Frontend Gerçek Katalog API Entegrasyonu (`frontend/src/`):**
+  - Merkezi `apiClient.ts` ve `catalogApi.ts` üzerinden `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` modunda kategori, koleksiyon, mağaza, ürün listeleme ve ürün detayı uçları bağlandı (`App.tsx`, `CategoriesAndBazaarSection.tsx`, `FeaturedCollectionsSection.tsx`, `FeaturedStoresSection.tsx`, `ProductListingPage.tsx`, `ProductDetailPage.tsx`, `Navbar.tsx`, `HeroSection.tsx`, `SearchModal.tsx`, `SearchResultsPage.tsx`).
+  - `USE_BACKEND_CATALOG=true` iken mock verilere sessiz fallback kapatıldı; tüm katalog ekranlarında `loading`, `error` (tekrar dene butonlu), `empty` ve `success` durumları ele alındı.
+  - `types/mall.ts` ve `catalogApi.ts` içinde alt kategoriler (`children`), ürün galeri görselleri ve varyant stok/fiyat farkı (`variantDetails`) eşlemeleri tamamlandı.
+- **Mod Seçimi (Demo vs Gerçek Backend):**
+  - `frontend/.env.local` (veya ortam değişkeni) içinde `NEXT_PUBLIC_USE_BACKEND_CATALOG=false` ayarlandığında mevcut yerel demo akışı çalışmaya devam eder.
+  - `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1` ayarlandığında tüm katalog verisi ASP.NET Core .NET 10 API'den okunur.
+- **Sonraki Faz Hazırlığı:** `docs/ARASTA_PHASE_09_3_PREPARATION_REPORT.md` oluşturuldu (kodlamaya başlanmadı).
+- **Doğrulama:**
+  - `dotnet build backend/Arasta.slnx`: **0 hata**
+  - `Arasta.UnitTests`: **5/5 geçti**
+  - `frontend` (`tsc --noEmit` + `next build`): **hatasız geçti**
+  - `Arasta.IntegrationTests`: `ARASTA_TEST_CONNECTION_STRING` / `ARASTA_DESIGNTIME_CONNECTION_STRING` ortam değişkeni tanımlı olmadığı için bu oturumda **0/10** (çalıştırılabilmesi için PostgreSQL test bağlantı dizesi gerekir).
+
+---
+
 ## 27 Aralık 2026 — PHASE 09.2: Gerçek Katalog Backend'i
 - **Katalog Domain Modelleri (`backend/Arasta.Domain/Catalog/`):**
   - `Category` (hiyerarşik `ParentCategoryId`), `Vendor`, `Store` (`IsEligibleForSale`), `Product` (`PriceKurus` bigint, `RequiresReModeration`), `ProductVariant` (benzersiz `Sku`), `ProductStock` (negatif stok engeli ve `xmin` optimistic concurrency), `StockMovement`, `ProductImage`, `Collection`, `CollectionProduct`, `ProductModerationRecord`, `StoreModerationRecord`.

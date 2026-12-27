@@ -14,9 +14,12 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { CATEGORIES, FEATURED_COLLECTIONS } from '../data/mallData';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
 import {
   ArtisanStore,
+  CategoryItem,
   CategorySlug,
+  Collection,
   DeliverySpeed,
   Product,
   ProductionType,
@@ -38,6 +41,8 @@ import { ProductCard, ProductCardSkeleton } from './ProductCard';
 import { MediaFrame } from './MediaFrame';
 
 interface ProductListingPageProps {
+  categories?: CategoryItem[];
+  collections?: Collection[];
   products: Product[];
   stores: ArtisanStore[];
   selectedCategory: CategorySlug | 'all';
@@ -122,6 +127,8 @@ const FilterAccordion: React.FC<FilterAccordionProps> = ({
 };
 
 export const ProductListingPage: React.FC<ProductListingPageProps> = ({
+  categories,
+  collections,
   products,
   stores,
   selectedCategory,
@@ -211,9 +218,18 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
     [publishedProducts, selectedCategory]
   );
 
+  const activeCategories = useMemo(
+    () => categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES),
+    [categories]
+  );
+  const activeCollections = useMemo(
+    () => collections ?? (USE_BACKEND_CATALOG ? [] : FEATURED_COLLECTIONS),
+    [collections]
+  );
+
   const activeCategoryObj = useMemo(
-    () => CATEGORIES.find((c) => c.slug === selectedCategory) || null,
-    [selectedCategory]
+    () => activeCategories.find((c) => c.slug === selectedCategory) || null,
+    [activeCategories, selectedCategory]
   );
 
   const categoryCounts = useMemo(() => {
@@ -406,10 +422,12 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
   // Alternative categories for empty state
   const alternativeCategories = useMemo(
     () =>
-      CATEGORIES.filter(
-        (c) => c.slug !== selectedCategory && (categoryCounts.get(c.slug) || 0) > 0
-      ).slice(0, 5),
-    [selectedCategory, categoryCounts]
+      activeCategories
+        .filter(
+          (c) => c.slug !== selectedCategory && (categoryCounts.get(c.slug) || 0) > 0
+        )
+        .slice(0, 5),
+    [activeCategories, selectedCategory, categoryCounts]
   );
 
   const currentSortLabel =
@@ -570,7 +588,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
             <span>Tüm Çarşı</span>
             <span className="tabular-nums text-[11px] opacity-80">{publishedProducts.length}</span>
           </button>
-          {CATEGORIES.map((cat) => {
+          {activeCategories.map((cat) => {
             const count = categoryCounts.get(cat.slug) || 0;
             const active = selectedCategory === cat.slug;
             return (
@@ -1145,7 +1163,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
                 >
                   Tüm Ürünler ({publishedProducts.length})
                 </button>
-                {CATEGORIES.map((cat) => (
+                {activeCategories.map((cat) => (
                   <button
                     key={cat.slug}
                     type="button"
@@ -1162,7 +1180,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
 
               {/* Row 3: Compact Curated Collections Strip */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {FEATURED_COLLECTIONS.map((col) => (
+                {activeCollections.map((col) => (
                   <button
                     key={col.id}
                     type="button"
@@ -1258,7 +1276,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({
                 >
                   Tüm Çarşı ({publishedProducts.length})
                 </button>
-                {CATEGORIES.map((cat) => {
+                {activeCategories.map((cat) => {
                   const active = cat.slug === selectedCategory;
                   return (
                     <button

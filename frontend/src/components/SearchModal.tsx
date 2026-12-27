@@ -17,12 +17,14 @@ import {
 } from 'lucide-react';
 import {
   ArtisanStore,
+  CategoryItem,
   CategorySlug,
   CraftLearningItem,
   EditorialStory,
   Product,
 } from '../types/mall';
 import { CATEGORIES } from '../data/mallData';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
 import { CRAFT_LEARNING_ITEMS, EDITORIAL_STORIES } from '../data/editorialData';
 import { SearchScopeTab } from '../utils/router';
 import {
@@ -43,6 +45,7 @@ export { runMarketplaceSearch };
 
 interface SearchModalProps {
   open: boolean;
+  categories?: CategoryItem[];
   products: Product[];
   stores: ArtisanStore[];
   stories?: EditorialStory[];
@@ -62,6 +65,7 @@ interface SearchModalProps {
 
 export const SearchModal: React.FC<SearchModalProps> = ({
   open,
+  categories,
   products,
   stores,
   stories = EDITORIAL_STORIES,
@@ -338,7 +342,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   Öne Çıkan Kategoriler
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {CATEGORIES.slice(0, 6).map((cat) => {
+                  {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).slice(0, 6).map((cat) => {
                     const liveCount = publishedProducts.filter(
                       (p) => p.categorySlug === cat.slug
                     ).length;
@@ -481,7 +485,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     İlgili Kategoriler
                   </p>
                   <div className="space-y-1.5">
-                    {CATEGORIES.slice(0, 4).map((cat) => (
+                    {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).slice(0, 4).map((cat) => (
                       <button
                         key={cat.id}
                         type="button"

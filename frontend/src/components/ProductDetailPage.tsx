@@ -25,10 +25,12 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { ARTISAN_STORES, FEATURED_COLLECTIONS, PRODUCTS } from '../data/mallData';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
 import {
   ArtisanStore,
   BulkQuoteRequest,
   CategorySlug,
+  Collection,
   CustomOrderDetails,
   Product,
   ProductGalleryItem,
@@ -44,6 +46,7 @@ interface ProductDetailPageProps {
   product: Product;
   allProducts?: Product[];
   allStores?: ArtisanStore[];
+  collections?: Collection[];
   favoriteIds: string[];
   isFollowingStore?: boolean;
   onToggleFavorite: (product: Product) => void;
@@ -134,6 +137,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   product,
   allProducts = PRODUCTS,
   allStores = ARTISAN_STORES,
+  collections,
   favoriteIds,
   isFollowingStore = false,
   onToggleFavorite,
@@ -532,11 +536,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   }, [publishedProducts, product]);
 
   const relatedCollections = useMemo(() => {
-    const direct = FEATURED_COLLECTIONS.filter(
+    const pool = collections ?? (USE_BACKEND_CATALOG ? [] : FEATURED_COLLECTIONS);
+    const direct = pool.filter(
       (c) => c.categorySlug === product.categorySlug || c.storeId === product.storeId
     );
-    return direct.length > 0 ? direct : FEATURED_COLLECTIONS.slice(0, 2);
-  }, [product]);
+    return direct.length > 0 ? direct : pool.slice(0, 2);
+  }, [collections, product]);
 
   const activeRelatedList = useMemo(() => {
     if (activeRelatedTab === 'same-maker') return sameMakerProducts;

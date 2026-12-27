@@ -19,7 +19,8 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { CATEGORIES, FEATURED_COLLECTIONS, ARTISAN_STORES, PRODUCTS } from '../data/mallData';
-import { ArtisanStore, CategorySlug, Product } from '../types/mall';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import { ArtisanStore, CategoryItem, CategorySlug, Collection, Product } from '../types/mall';
 import { CustomerAccountTab } from '../utils/router';
 import { MediaFrame } from './MediaFrame';
 
@@ -31,6 +32,8 @@ interface NavbarProps {
   unreadNotificationCount?: number;
   products?: Product[];
   stores?: ArtisanStore[];
+  categories?: CategoryItem[];
+  collections?: Collection[];
   transparentOverHero?: boolean;
   onOpenSearch: () => void;
   onOpenFavorites: () => void;
@@ -66,6 +69,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   unreadNotificationCount = 0,
   products = PRODUCTS,
   stores = ARTISAN_STORES,
+  categories,
+  collections,
   transparentOverHero = false,
   onOpenSearch,
   onOpenFavorites,
@@ -178,13 +183,18 @@ export const Navbar: React.FC<NavbarProps> = ({
     action();
   };
 
-  const spotlightCollection = FEATURED_COLLECTIONS[0];
+  const activeCategories = categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES);
+  const activeCollections = collections ?? (USE_BACKEND_CATALOG ? [] : FEATURED_COLLECTIONS);
+  const spotlightCollection = activeCollections[0];
   const publishedProducts = products.filter((p) => p.listingStatus !== 'Taslak');
-  const liveCategories = CATEGORIES.map((cat) => ({
+  const liveCategories = activeCategories.map((cat) => ({
     ...cat,
-    count: publishedProducts.filter((p) => p.categorySlug === cat.slug).length,
+    count: publishedProducts.filter((p) => p.categorySlug === cat.slug).length || cat.count,
   }));
-  const flagshipStores = stores.filter((s) => s.isDemoFlagship).slice(0, 4);
+  const flagshipStores = (stores.filter((s) => s.isDemoFlagship).length > 0
+    ? stores.filter((s) => s.isDemoFlagship)
+    : stores
+  ).slice(0, 4);
 
   const isOverlayTransparent = Boolean(
     transparentOverHero && !isScrolled && !megaOpen && !mobileMenuOpen

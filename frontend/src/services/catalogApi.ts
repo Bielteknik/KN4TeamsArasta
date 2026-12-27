@@ -1,5 +1,12 @@
-import { apiGet, apiPost } from './apiClient';
-import { ArtisanStore, CategorySlug, Product } from '../types/mall';
+import { ArastaApiError, apiGet, apiPost } from './apiClient';
+import {
+  ArtisanStore,
+  CategoryItem,
+  CategorySlug,
+  Collection,
+  Product,
+  ProductGalleryItem,
+} from '../types/mall';
 
 export const USE_BACKEND_CATALOG =
   process.env.NEXT_PUBLIC_USE_BACKEND_CATALOG === 'true';
@@ -240,8 +247,69 @@ export function moderateStore(
   );
 }
 
+export function getBackendCatalogErrorMessage(err: unknown): string {
+  if (err instanceof ArastaApiError) {
+    return err.problem.detail || err.problem.title || 'Katalog verileri alınırken sunucu hatası oluştu.';
+  }
+  if (err instanceof Error && err.message) {
+    return 'Sunucuya bağlanılamadı. Lütfen bağlantınızı ve API sunucusunu kontrol edip tekrar deneyin.';
+  }
+  return 'Katalog verileri yüklenemedi.';
+}
+
+export function mapBackendCategoryToFrontend(
+  dto: BackendCategoryDto,
+  allDtos: BackendCategoryDto[] = []
+): CategoryItem {
+  const children = allDtos
+    .filter((c) => c.parentCategoryId === dto.id)
+    .map((c) => mapBackendCategoryToFrontend(c, allDtos));
+
+  return {
+    id: dto.id,
+    parentCategoryId: dto.parentCategoryId ?? null,
+    slug: dto.slug as CategorySlug,
+    name: dto.name,
+    subtitle: dto.subtitle,
+    count: dto.productCount,
+    featuredCrafts: children.map((c) => c.name),
+    image: dto.imageUrl,
+    children,
+  };
+}
+
+export function mapBackendCollectionToFrontend(
+  dto: BackendCollectionDto,
+  fallbackCategorySlug: CategorySlug = 'kadin-emegi-ve-el-isleri'
+): Collection {
+  return {
+    id: dto.id,
+    title: dto.title,
+    subtitle: dto.subtitle,
+    curatorNote: dto.curatorNote,
+    categorySlug: fallbackCategorySlug,
+    image: dto.coverImageUrl,
+    itemCount: dto.products.length,
+    editorPick: dto.isEditorPick,
+    storeId: dto.storeId ?? '',
+    season: dto.season,
+  };
+}
+
 export function mapBackendProductToFrontend(dto: BackendProductDto): Product {
-  const primaryImage = dto.images.find((i) => i.isPrimary)?.url ?? dto.images[0]?.url ?? '';
+  const sortedImages = [...dto.images].sort((a, b) => a.displayOrder - b.displayOrder);
+  const primaryImage = sortedImages.find((i) => i.isPrimary)?.url ?? sortedImages[0]?.url ?? '';
+  const gallery: ProductGalleryItem[] = sortedImages.map((img) => ({
+    src: img.url,
+    caption: img.altText || dto.title,
+    type:
+      img.imageType === 'Detay' ||
+      img.imageType === 'Atölye' ||
+      img.imageType === 'Ambalaj'
+        ? img.imageType
+        : 'Ana Görünüm',
+  }));
+
   const deliverySpeed =
     dto.deliverySpeed.toLowerCase() === 'week'
       ? 'week'
@@ -249,8 +317,11 @@ export function mapBackendProductToFrontend(dto: BackendProductDto): Product {
         ? 'custom'
         : 'fast';
 
+  const activeVariants = dto.variants.filter((v) => v.isActive);
+
   return {
     id: dto.id,
+    slug: dto.slug,
     title: dto.title,
     storeId: dto.storeId,
     storeName: dto.storeName,
@@ -262,7 +333,18 @@ export function mapBackendProductToFrontend(dto: BackendProductDto): Product {
     subCraft: dto.subCraft,
     craftTags: [],
     collectionName: '',
-    productionType: 'Hazır ürün',
+    productionType:
+      dto.productionType === 'MadeToOrder'
+        ? 'Sipariş üzerine üretim'
+        : dto.productionType === 'CustomMade'
+          ? 'Kişiye özel üretim'
+          : dto.productionType === 'BulkOrder'
+            ? 'Toplu sipariş'
+            : dto.productionType === 'PreOrder'
+              ? 'Ön sipariş'
+              : dto.productionType === 'LimitedEdition'
+                ? 'Sınırlı üretim'
+                : 'Hazır ürün',
     isReadyToShip: dto.totalAvailableStock > 0,
     deliverySpeed,
     deliveryDays: dto.deliveryDays,
@@ -276,16 +358,28 @@ export function mapBackendProductToFrontend(dto: BackendProductDto): Product {
     personalizationInfo: '',
     careInfo: '',
     image: primaryImage,
+    gallery: gallery.length > 0 ? gallery : undefined,
     description: dto.description,
     productionNote: dto.shortDescription,
     makerStory: '',
     stock: dto.totalAvailableStock,
-    variants: dto.variants.map((v) => v.name),
-    listingStatus: dto.isPublished ? 'Yayında' : 'Taslak',
+    variants: activeVariants.map((v) => v.name),
+    variantDetails: activeVariants.map((v) => ({
+      id: v.id,
+      name: v.name,
+      sku: v.sku,
+      priceDeltaKurus: v.priceDeltaKurus,
+      quantityOnHand: v.quantityOnHand,
+      isActive: v.isActive,
+    })),
+    listingStatus: dto.isPublished ? (dto.totalAvailableStock > 0 ? 'Yayında' : 'Tükendi') : 'Taslak',
   };
 }
 
-export function mapBackendStoreToFrontend(dto: BackendStoreDto): ArtisanStore {
+export function mapBackendStoreToFrontend(
+  dto: BackendStoreDto,
+  categorySlugById?: Map<string, CategorySlug>
+): ArtisanStore {
   return {
     id: dto.id,
     slug: dto.slug,
@@ -297,7 +391,8 @@ export function mapBackendStoreToFrontend(dto: BackendStoreDto): ArtisanStore {
     yearsOfCraft: dto.yearsOfCraft,
     specialty: dto.specialty,
     shortDescription: dto.shortDescription,
-    categorySlug: 'kadin-emegi-ve-el-isleri',
+    categorySlug:
+      categorySlugById?.get(dto.primaryCategoryId) ?? 'kadin-emegi-ve-el-isleri',
     coverImage: dto.coverImageUrl,
     profileImage: dto.logoUrl,
     workshopImages: [],

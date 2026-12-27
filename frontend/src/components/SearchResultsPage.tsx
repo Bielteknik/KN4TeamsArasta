@@ -19,12 +19,14 @@ import {
 } from 'lucide-react';
 import {
   ArtisanStore,
+  CategoryItem,
   CategorySlug,
   CraftLearningItem,
   EditorialStory,
   Product,
 } from '../types/mall';
 import { CATEGORIES } from '../data/mallData';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
 import { SearchScopeTab } from '../utils/router';
 import {
   EDITORIAL_POPULAR_SEARCH_TERMS,
@@ -39,6 +41,7 @@ import { ProductCard } from './ProductCard';
 interface SearchResultsPageProps {
   query: string;
   activeScope: SearchScopeTab;
+  categories?: CategoryItem[];
   products: Product[];
   stores: ArtisanStore[];
   stories: EditorialStory[];
@@ -66,6 +69,7 @@ interface SearchResultsPageProps {
 export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
   query,
   activeScope,
+  categories,
   products,
   stores,
   stories,
@@ -381,7 +385,7 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
                 Öne Çıkan Kategoriler
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {CATEGORIES.map((cat) => {
+                {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).map((cat) => {
                   const liveCount = publishedProducts.filter(
                     (p) => p.categorySlug === cat.slug
                   ).length;
@@ -508,7 +512,7 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
                 İlgili Kategoriler
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {CATEGORIES.slice(0, 4).map((cat) => (
+                {(categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES)).slice(0, 4).map((cat) => (
                   <button
                     key={cat.id}
                     type="button"

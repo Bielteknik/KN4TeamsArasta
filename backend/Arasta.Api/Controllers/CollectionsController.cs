@@ -69,6 +69,14 @@ public sealed class CollectionsController(
                 "Koleksiyon bulunamadı", $"'{slugOrId}' koleksiyonu bulunamadı.", "not-found");
         }
 
+        var isAdmin = string.Equals(User.FindFirstValue("user_type"), "Admin", StringComparison.OrdinalIgnoreCase);
+        if (!isAdmin && (!col.IsActive || !col.IsPublished))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Koleksiyon bulunamadı", $"'{slugOrId}' koleksiyonu yayında değil veya erişime kapalı.", "not-found");
+        }
+
         return Ok(MapDto(col));
     }
 

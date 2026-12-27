@@ -1,7 +1,25 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { ARTISAN_STORES, FEATURED_COLLECTIONS, PRODUCTS } from './data/mallData';
+import {
+  ARTISAN_STORES,
+  CATEGORIES,
+  FEATURED_COLLECTIONS,
+  PRODUCTS,
+} from './data/mallData';
+import {
+  USE_BACKEND_CATALOG,
+  fetchCatalogCategories,
+  fetchCatalogCollections,
+  fetchProductBySlugOrId,
+  fetchPublicProducts,
+  fetchPublicStores,
+  getBackendCatalogErrorMessage,
+  mapBackendCategoryToFrontend,
+  mapBackendCollectionToFrontend,
+  mapBackendProductToFrontend,
+  mapBackendStoreToFrontend,
+} from './services/catalogApi';
 import {
   CRAFT_LEARNING_ITEMS,
   EDITORIAL_STORIES,
@@ -21,7 +39,9 @@ import {
   ArtisanStore,
   BulkQuoteRequest,
   CartItem,
+  CategoryItem,
   CategorySlug,
+  Collection,
   CraftLearningStep,
   CustomerAccountPreferences,
   CustomerAddress,
@@ -229,8 +249,85 @@ export default function App() {
     INITIAL_CUSTOMER_MESSAGE_THREADS[0]?.id ?? null
   );
 
-  const [stores, setStores] = useState<ArtisanStore[]>(ARTISAN_STORES);
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [categories, setCategories] = useState<CategoryItem[]>(() =>
+    USE_BACKEND_CATALOG ? [] : CATEGORIES
+  );
+  const [collections, setCollections] = useState<Collection[]>(() =>
+    USE_BACKEND_CATALOG ? [] : FEATURED_COLLECTIONS
+  );
+  const [stores, setStores] = useState<ArtisanStore[]>(() =>
+    USE_BACKEND_CATALOG ? [] : ARTISAN_STORES
+  );
+  const [products, setProducts] = useState<Product[]>(() =>
+    USE_BACKEND_CATALOG ? [] : PRODUCTS
+  );
+  const [catalogStatus, setCatalogStatus] = useState<
+    'idle' | 'loading' | 'error' | 'success'
+  >(() => (USE_BACKEND_CATALOG ? 'loading' : 'success'));
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [backendActiveProduct, setBackendActiveProduct] = useState<Product | null>(
+    null
+  );
+  const [productDetailLoading, setProductDetailLoading] = useState(false);
+  const [productDetailError, setProductDetailError] = useState<string | null>(null);
+
+  const loadBackendCatalog = useCallback(async () => {
+    if (!USE_BACKEND_CATALOG) return;
+    setCatalogStatus('loading');
+    setCatalogError(null);
+    try {
+      const [catDtos, colDtos, storePage, productPage] = await Promise.all([
+        fetchCatalogCategories(false),
+        fetchCatalogCollections(false),
+        fetchPublicStores({ page: 1, pageSize: 50 }),
+        fetchPublicProducts({ page: 1, pageSize: 50 }),
+      ]);
+
+      const categorySlugById = new Map<string, CategorySlug>();
+      catDtos.forEach((c) => {
+        categorySlugById.set(c.id, c.slug as CategorySlug);
+      });
+
+      const rootCats = catDtos
+        .filter((c) => !c.parentCategoryId)
+        .map((c) => mapBackendCategoryToFrontend(c, catDtos));
+      const mappedCategories =
+        rootCats.length > 0
+          ? rootCats
+          : catDtos.map((c) => mapBackendCategoryToFrontend(c, catDtos));
+
+      const mappedStores = storePage.items.map((s) =>
+        mapBackendStoreToFrontend(s, categorySlugById)
+      );
+      const storeCategoryMap = new Map<string, CategorySlug>(
+        mappedStores.map((s) => [s.id, s.categorySlug])
+      );
+      const mappedCollections = colDtos.map((col) =>
+        mapBackendCollectionToFrontend(
+          col,
+          (col.storeId && storeCategoryMap.get(col.storeId)) ||
+            mappedCategories[0]?.slug ||
+            'kadin-emegi-ve-el-isleri'
+        )
+      );
+      const mappedProducts = productPage.items.map(mapBackendProductToFrontend);
+
+      setCategories(mappedCategories);
+      setCollections(mappedCollections);
+      setStores(mappedStores);
+      setProducts(mappedProducts);
+      setCatalogStatus('success');
+    } catch (err) {
+      setCatalogStatus('error');
+      setCatalogError(getBackendCatalogErrorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (USE_BACKEND_CATALOG) {
+      void loadBackendCatalog();
+    }
+  }, [loadBackendCatalog]);
   const [vendorPanelStoreId, setVendorPanelStoreId] = useState<string>('store-nallihan');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -491,10 +588,51 @@ export default function App() {
   }, []);
 
   // Resolve current route entities
+  useEffect(() => {
+    if (!USE_BACKEND_CATALOG || route.page !== 'product') {
+      setBackendActiveProduct(null);
+      setProductDetailLoading(false);
+      setProductDetailError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setProductDetailLoading(true);
+    setProductDetailError(null);
+    fetchProductBySlugOrId(route.productId)
+      .then((dto) => {
+        if (cancelled) return;
+        const mapped = mapBackendProductToFrontend(dto);
+        setBackendActiveProduct(mapped);
+        setProducts((prev) =>
+          prev.some((p) => p.id === mapped.id)
+            ? prev.map((p) => (p.id === mapped.id ? mapped : p))
+            : [...prev, mapped]
+        );
+        setProductDetailLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBackendActiveProduct(null);
+        setProductDetailError(getBackendCatalogErrorMessage(err));
+        setProductDetailLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
+
   const activeProduct = useMemo(() => {
     if (route.page !== 'product') return null;
-    return products.find((p) => p.id === route.productId) ?? null;
-  }, [route, products]);
+    if (USE_BACKEND_CATALOG && backendActiveProduct?.id === route.productId) {
+      return backendActiveProduct;
+    }
+    return (
+      products.find((p) => p.id === route.productId || p.slug === route.productId) ??
+      null
+    );
+  }, [route, products, backendActiveProduct]);
 
   const activeStore = useMemo(() => {
     if (route.page !== 'store') return null;
@@ -1048,7 +1186,7 @@ export default function App() {
 
   const handleToggleFavoriteCollection = useCallback(
     (collectionId: string) => {
-      const col = FEATURED_COLLECTIONS.find((c) => c.id === collectionId);
+      const col = collections.find((c) => c.id === collectionId);
       setFavoriteCollectionIds((prev) => {
         const exists = prev.includes(collectionId);
         if (exists) {
@@ -1882,11 +2020,11 @@ export default function App() {
   }, [stores, uniqueFollowedStoreIds]);
 
   const favoriteCollections = useMemo(() => {
-    const colMap = new Map(FEATURED_COLLECTIONS.map((c) => [c.id, c]));
+    const colMap = new Map(collections.map((c) => [c.id, c]));
     return uniqueFavoriteCollectionIds
       .map((id) => colMap.get(id))
-      .filter((c): c is (typeof FEATURED_COLLECTIONS)[number] => Boolean(c));
-  }, [uniqueFavoriteCollectionIds]);
+      .filter((c): c is Collection => Boolean(c));
+  }, [collections, uniqueFavoriteCollectionIds]);
 
   const totalFavoriteCount =
     favoriteProducts.length +
@@ -2715,6 +2853,8 @@ export default function App() {
         unreadNotificationCount={unreadNotificationCount}
         products={products}
         stores={stores}
+        categories={categories}
+        collections={collections}
         transparentOverHero={route.page === 'home'}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenFavorites={() => handleOpenFavoritesPage('urunler')}
@@ -2736,7 +2876,7 @@ export default function App() {
             allStories={publishedEditorialStories}
             stores={stores}
             products={products}
-            collections={FEATURED_COLLECTIONS}
+            collections={collections}
             favoriteIds={favoriteIds}
             followedStoreIds={followedStoreIds}
             favoriteCollectionIds={favoriteCollectionIds}
@@ -2869,7 +3009,7 @@ export default function App() {
             favoriteCollectionIds={uniqueFavoriteCollectionIds}
             allProducts={products}
             allStores={stores}
-            allCollections={FEATURED_COLLECTIONS}
+            allCollections={collections}
             lastRemovedItem={lastRemovedFavorite}
             onUndoLastRemoved={handleUndoLastRemoved}
             onToggleFavoriteProduct={handleToggleFavorite}
@@ -2888,6 +3028,7 @@ export default function App() {
           <SearchResultsPage
             query={route.query}
             activeScope={route.scope ?? 'all'}
+            categories={categories}
             products={products}
             stores={stores}
             stories={publishedEditorialStories}
@@ -3032,6 +3173,7 @@ export default function App() {
             product={activeProduct}
             allProducts={products}
             allStores={stores}
+            collections={collections}
             favoriteIds={favoriteIds}
             isFollowingStore={followedStoreIds.includes(activeProduct.storeId)}
             onToggleFavorite={handleToggleFavorite}
@@ -3050,9 +3192,45 @@ export default function App() {
             onBackHome={() => navigateToSection('hero')}
           />
         </main>
+      ) : route.page === 'product' ? (
+        <main id="main-content" tabIndex={-1} className="max-w-3xl mx-auto px-4 py-20 text-center">
+          {productDetailLoading ? (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-10 animate-pulse space-y-3">
+              <div className="h-6 w-1/2 mx-auto rounded bg-[var(--theme-surface-muted)]" />
+              <div className="h-4 w-2/3 mx-auto rounded bg-[var(--theme-surface-muted)]" />
+            </div>
+          ) : (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-10 space-y-4">
+              <h1 className="text-xl font-bold text-[var(--theme-text)]">
+                {productDetailError ? 'Ürün detayı yüklenemedi' : 'Ürün bulunamadı'}
+              </h1>
+              <p className="text-sm text-[var(--theme-text-muted)]">
+                {productDetailError ?? 'Aradığınız ürün yayından kaldırılmış veya mevcut değil.'}
+              </p>
+              <div className="flex items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenCategoryListing('all')}
+                  className="px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold"
+                >
+                  Çarşıya Dön
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToSection('hero')}
+                  className="px-4 py-2 rounded-[8px] border border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-text)]"
+                >
+                  Ana Sayfa
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
       ) : route.page === 'catalog' ? (
         <main id="main-content" tabIndex={-1}>
           <ProductListingPage
+            categories={categories}
+            collections={collections}
             products={products}
             stores={stores}
             selectedCategory={selectedCategory}
@@ -3065,6 +3243,9 @@ export default function App() {
             onSelectProduct={handleOpenProduct}
             onOpenStore={handleOpenStore}
             onBackHome={() => navigateToSection('hero')}
+            isLoading={catalogStatus === 'loading'}
+            error={catalogError}
+            onRetry={() => void loadBackendCatalog()}
           />
         </main>
       ) : (
@@ -3073,6 +3254,7 @@ export default function App() {
           <HeroSection
             productCount={products.length}
             storeCount={stores.length}
+            categories={categories}
             spotlightProduct={
               products.find((p) => p.id === 'prod-kadin-1') ?? products[0]
             }
@@ -3086,6 +3268,7 @@ export default function App() {
 
           {/* 2. KATEGORİ VE ÇARŞI KEŞFİ + 3. ÖNE ÇIKAN ÜRÜNLER */}
           <CategoriesAndBazaarSection
+            categories={categories}
             products={products}
             selectedCategory={selectedCategory}
             onOpenCategoryListing={handleOpenCategoryListing}
@@ -3094,16 +3277,23 @@ export default function App() {
             onAddToCart={handleAddToCart}
             onSelectProduct={handleOpenProduct}
             onOpenStore={handleOpenStore}
+            isLoading={catalogStatus === 'loading'}
+            error={catalogError}
+            onRetry={() => void loadBackendCatalog()}
           />
 
           {/* 4. ÖZEL KOLEKSİYONLAR */}
           <FeaturedCollectionsSection
+            collections={collections}
             products={products}
             favoriteCollectionIds={favoriteCollectionIds}
             onToggleFavoriteCollection={handleToggleFavoriteCollection}
             onSelectCollectionCategory={handleOpenCategoryListing}
             onSelectProduct={handleOpenProduct}
             onOpenStore={handleOpenStore}
+            isLoading={catalogStatus === 'loading'}
+            error={catalogError}
+            onRetry={() => void loadBackendCatalog()}
           />
 
           {/* 5. YENİ GELENLER */}
@@ -3125,6 +3315,9 @@ export default function App() {
             onToggleFollow={handleToggleFollowStore}
             onOpenStore={handleOpenStore}
             onSelectProduct={handleOpenProduct}
+            isLoading={catalogStatus === 'loading'}
+            error={catalogError}
+            onRetry={() => void loadBackendCatalog()}
           />
 
           {/* 7. ÇOK SATANLAR, USTALARIN SEÇİMİ & ÖZEL VİTRİNLER */}
@@ -3163,6 +3356,7 @@ export default function App() {
       {/* Interactive Drawers & Modals (No StoryModal — stories are full pages) */}
       <SearchModal
         open={searchOpen}
+        categories={categories}
         products={products}
         stores={stores}
         stories={publishedEditorialStories}

@@ -94,6 +94,14 @@ public sealed class CategoriesController(
                 "Kategori bulunamadı", $"'{slugOrId}' kategorisi bulunamadı.", "not-found");
         }
 
+        var isAdmin = string.Equals(User.FindFirstValue("user_type"), "Admin", StringComparison.OrdinalIgnoreCase);
+        if (!isAdmin && (!category.IsActive || category.IsArchived))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Kategori bulunamadı", $"'{slugOrId}' kategorisi aktif değil.", "not-found");
+        }
+
         var count = await dbContext.Products.AsNoTracking()
             .CountAsync(p => p.CategoryId == category.Id && p.IsPublished, cancellationToken);
 

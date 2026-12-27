@@ -1,35 +1,51 @@
 import React from 'react';
-import { ArrowUpRight, Heart } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Heart, RefreshCw } from 'lucide-react';
 import { FEATURED_COLLECTIONS } from '../data/mallData';
-import { CategorySlug, Product } from '../types/mall';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import { CategorySlug, Collection, Product } from '../types/mall';
 import { MediaFrame } from './MediaFrame';
 
 interface FeaturedCollectionsSectionProps {
+  collections?: Collection[];
   products?: Product[];
   favoriteCollectionIds?: string[];
   onToggleFavoriteCollection?: (collectionId: string) => void;
   onSelectCollectionCategory: (slug: CategorySlug) => void;
   onSelectProduct?: (product: Product) => void;
   onOpenStore: (storeId: string) => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export const FeaturedCollectionsSection: React.FC<FeaturedCollectionsSectionProps> = ({
+  collections,
   products = [],
   favoriteCollectionIds = [],
   onToggleFavoriteCollection,
   onSelectCollectionCategory,
   onSelectProduct,
   onOpenStore,
+  isLoading = false,
+  error = null,
+  onRetry,
 }) => {
-  const [leadCollection, ...secondaryCollections] = FEATURED_COLLECTIONS;
-  const isLeadFav = favoriteCollectionIds.includes(leadCollection.id);
+  const activeCollections =
+    collections ?? (USE_BACKEND_CATALOG ? [] : FEATURED_COLLECTIONS);
+  const [leadCollection, ...secondaryCollections] = activeCollections;
+  const isLeadFav = leadCollection
+    ? favoriteCollectionIds.includes(leadCollection.id)
+    : false;
 
-  const leadProducts = products
-    .filter((p) => p.categorySlug === leadCollection.categorySlug)
-    .slice(0, 3);
-  const leadLiveCount =
-    products.filter((p) => p.categorySlug === leadCollection.categorySlug).length ||
-    leadCollection.itemCount;
+  const leadProducts = leadCollection
+    ? products
+        .filter((p) => p.categorySlug === leadCollection.categorySlug)
+        .slice(0, 3)
+    : [];
+  const leadLiveCount = leadCollection
+    ? products.filter((p) => p.categorySlug === leadCollection.categorySlug).length ||
+      leadCollection.itemCount
+    : 0;
 
   return (
     <section
@@ -51,6 +67,46 @@ export const FeaturedCollectionsSection: React.FC<FeaturedCollectionsSectionProp
           </p>
         </div>
 
+        {error ? (
+          <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-[var(--theme-accent)] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-[var(--theme-text)]">
+                  Koleksiyonlar yüklenemedi
+                </p>
+                <p className="text-xs text-[var(--theme-text-muted)] mt-1">{error}</p>
+              </div>
+            </div>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors shrink-0 self-start sm:self-auto"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Tekrar Dene</span>
+              </button>
+            )}
+          </div>
+        ) : isLoading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 animate-pulse">
+            <div className="lg:col-span-7 h-80 rounded-[8px] bg-[var(--theme-surface-muted)] border border-[var(--theme-border)]" />
+            <div className="lg:col-span-5 flex flex-col gap-6">
+              <div className="h-36 rounded-[8px] bg-[var(--theme-surface-muted)] border border-[var(--theme-border)]" />
+              <div className="h-36 rounded-[8px] bg-[var(--theme-surface-muted)] border border-[var(--theme-border)]" />
+            </div>
+          </div>
+        ) : !leadCollection ? (
+          <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center">
+            <p className="text-sm font-semibold text-[var(--theme-text)]">
+              Henüz yayınlanmış koleksiyon bulunmuyor
+            </p>
+            <p className="text-xs text-[var(--theme-text-muted)] mt-1">
+              Küratörlü koleksiyonlar yayınlandığında burada görüntülenecektir.
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
           {/* Lead Editorial Collection Composition */}
           <article className="lg:col-span-7 flex flex-col justify-between rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] overflow-hidden group">
@@ -280,6 +336,7 @@ export const FeaturedCollectionsSection: React.FC<FeaturedCollectionsSectionProp
             })}
           </div>
         </div>
+        )}
       </div>
     </section>
   );

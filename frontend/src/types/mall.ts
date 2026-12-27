@@ -20,12 +20,14 @@ export type DeliverySpeed = 'fast' | 'week' | 'custom';
 
 export interface CategoryItem {
   id: string;
+  parentCategoryId?: string | null;
   slug: CategorySlug;
   name: string;
   subtitle: string;
   count: number;
   featuredCrafts: string[];
   image: string;
+  children?: CategoryItem[];
 }
 
 export interface StoreCollectionItem {
@@ -169,8 +171,18 @@ export interface ProductReview {
   variantNote?: string;
 }
 
+export interface ProductVariantDetail {
+  id: string;
+  name: string;
+  sku: string;
+  priceDeltaKurus: number;
+  quantityOnHand: number;
+  isActive: boolean;
+}
+
 export interface Product {
   id: string;
+  slug?: string;
   title: string;
   storeId: string;
   storeName: string;
@@ -215,6 +227,7 @@ export interface Product {
   stock?: number;
   videoUrl?: string;
   variants?: string[];
+  variantDetails?: ProductVariantDetail[];
   listingStatus?: 'Yayında' | 'Taslak' | 'Tükendi';
 }
 

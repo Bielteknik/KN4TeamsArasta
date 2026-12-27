@@ -35,7 +35,7 @@ public sealed class ProductsController(
 
         var query = dbContext.Products.AsNoTracking()
             .Include(p => p.Store).ThenInclude(s => s.Vendor)
-            .Include(p => p.Category)
+            .Include(p => p.Category).ThenInclude(c => c.ParentCategory)
             .Include(p => p.Images)
             .Include(p => p.Variants)
             .Include(p => p.Stocks)
@@ -49,7 +49,9 @@ public sealed class ProductsController(
 
         if (!string.IsNullOrWhiteSpace(categorySlug))
         {
-            query = query.Where(p => p.Category.Slug == categorySlug);
+            query = query.Where(p =>
+                p.Category.Slug == categorySlug ||
+                (p.Category.ParentCategory != null && p.Category.ParentCategory.Slug == categorySlug));
         }
 
         if (storeId is { } sid)

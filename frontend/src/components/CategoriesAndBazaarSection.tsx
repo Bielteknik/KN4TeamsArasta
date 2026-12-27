@@ -1,11 +1,13 @@
 import React from 'react';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { AlertCircle, ArrowRight, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { CATEGORIES } from '../data/mallData';
-import { CategorySlug, Product } from '../types/mall';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import { CategoryItem, CategorySlug, Product } from '../types/mall';
 import { MediaFrame } from './MediaFrame';
-import { ProductCard } from './ProductCard';
+import { ProductCard, ProductCardSkeleton } from './ProductCard';
 
 interface CategoriesAndBazaarSectionProps {
+  categories?: CategoryItem[];
   products: Product[];
   selectedCategory: CategorySlug | 'all';
   onOpenCategoryListing: (slug: CategorySlug | 'all') => void;
@@ -14,6 +16,9 @@ interface CategoriesAndBazaarSectionProps {
   onAddToCart: (product: Product) => void;
   onSelectProduct: (product: Product) => void;
   onOpenStore: (storeId: string) => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 const CATEGORY_IMAGE_POSITION: Record<CategorySlug, string> = {
@@ -28,6 +33,7 @@ const CATEGORY_IMAGE_POSITION: Record<CategorySlug, string> = {
 };
 
 export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProps> = ({
+  categories,
   products,
   selectedCategory,
   onOpenCategoryListing,
@@ -36,7 +42,12 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
   onAddToCart,
   onSelectProduct,
   onOpenStore,
+  isLoading = false,
+  error = null,
+  onRetry,
 }) => {
+  const activeCategories = categories ?? (USE_BACKEND_CATALOG ? [] : CATEGORIES);
+
   // Curated 6 flagship products representing diverse craft categories & workshops
   const featuredShowcaseIds = [
     'prod-kadin-1',
@@ -47,9 +58,12 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
     'prod-seramik-1',
   ];
 
-  const showcasedProducts = featuredShowcaseIds
+  const curatedProducts = featuredShowcaseIds
     .map((id) => products.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
+
+  const showcasedProducts =
+    curatedProducts.length > 0 ? curatedProducts : products.slice(0, 6);
 
   return (
     <>
@@ -62,7 +76,7 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6 pb-4 border-b border-[var(--theme-border)]">
             <div>
               <p className="text-[11px] sm:text-xs uppercase tracking-[0.16em] text-[var(--theme-accent)] font-semibold">
-                Çarşı Keşfi · {CATEGORIES.length} Ana Zanaat Kategorisi
+                Çarşı Keşfi · {activeCategories.length} Ana Zanaat Kategorisi
               </p>
               <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-bold text-[var(--theme-text)] mt-1 leading-tight">
                 Kategorilere Göre Alışveriş
@@ -78,10 +92,58 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
             </button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-            {CATEGORIES.map((cat) => {
+          {error ? (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-[var(--theme-accent)] shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-[var(--theme-text)]">
+                    Kategoriler yüklenemedi
+                  </p>
+                  <p className="text-xs text-[var(--theme-text-muted)] mt-1">{error}</p>
+                </div>
+              </div>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors shrink-0 self-start sm:self-auto"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Tekrar Dene</span>
+                </button>
+              )}
+            </div>
+          ) : isLoading ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-[8px] overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-surface)] animate-pulse"
+                >
+                  <div className="aspect-[4/3] w-full bg-[var(--theme-surface-muted)]" />
+                  <div className="p-4 space-y-2.5">
+                    <div className="h-4 w-2/3 rounded bg-[var(--theme-surface-muted)]" />
+                    <div className="h-3 w-1/2 rounded bg-[var(--theme-surface-muted)]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : activeCategories.length === 0 ? (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center">
+              <p className="text-sm font-semibold text-[var(--theme-text)]">
+                Henüz aktif kategori bulunmuyor
+              </p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
+                Katalogda yayınlanmış kategori eklendiğinde burada listelenecektir.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {activeCategories.map((cat) => {
               const isSelected = selectedCategory === cat.slug;
-              const liveCount = products.filter((p) => p.categorySlug === cat.slug).length;
+              const liveCount =
+                products.filter((p) => p.categorySlug === cat.slug).length || cat.count;
               const focalPosition = CATEGORY_IMAGE_POSITION[cat.slug] ?? 'object-center';
 
               return (
@@ -130,7 +192,8 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
                 </button>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -162,19 +225,58 @@ export const CategoriesAndBazaarSection: React.FC<CategoriesAndBazaarSectionProp
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {showcasedProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                isFavorite={favoriteIds.includes(product.id)}
-                onToggleFavorite={onToggleFavorite}
-                onAddToCart={onAddToCart}
-                onSelectProduct={onSelectProduct}
-                onOpenStore={onOpenStore}
-              />
-            ))}
-          </div>
+          {error ? (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-[var(--theme-accent)] shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-[var(--theme-text)]">
+                    Ürünler yüklenemedi
+                  </p>
+                  <p className="text-xs text-[var(--theme-text-muted)] mt-1">{error}</p>
+                </div>
+              </div>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors shrink-0 self-start sm:self-auto"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Tekrar Dene</span>
+                </button>
+              )}
+            </div>
+          ) : isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <ProductCardSkeleton key={idx} />
+              ))}
+            </div>
+          ) : showcasedProducts.length === 0 ? (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-8 text-center">
+              <p className="text-sm font-semibold text-[var(--theme-text)]">
+                Henüz yayınlanmış ürün bulunmuyor
+              </p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">
+                Onaylanıp yayınlanan zanaat ürünleri burada görüntülenecektir.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {showcasedProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isFavorite={favoriteIds.includes(product.id)}
+                  onToggleFavorite={onToggleFavorite}
+                  onAddToCart={onAddToCart}
+                  onSelectProduct={onSelectProduct}
+                  onOpenStore={onOpenStore}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </>
