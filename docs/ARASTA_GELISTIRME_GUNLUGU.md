@@ -4,23 +4,46 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
-## 27 Aralık 2026 — PHASE 09.2 Kapanış ve Frontend Katalog Entegrasyonu (Tamamlandı)
-- **Backend Görünürlük ve Hiyerarşi Sertleştirmesi:**
-  - `CollectionsController.GetBySlugOrId` ve `CategoriesController.GetBySlugOrId` uçlarına anonim erişimde `IsActive` / `IsPublished` / `IsArchived` kontrolü eklendi (Admin olmayan kullanıcılar için `404`).
-  - `ProductsController.GetPublicProducts` `categorySlug` filtresi üst kategori seçildiğinde alt kategorideki ürünleri de kapsayacak şekilde (`ParentCategory.Slug`) genişletildi.
-- **Frontend Gerçek Katalog API Entegrasyonu (`frontend/src/`):**
-  - Merkezi `apiClient.ts` ve `catalogApi.ts` üzerinden `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` modunda kategori, koleksiyon, mağaza, ürün listeleme ve ürün detayı uçları bağlandı (`App.tsx`, `CategoriesAndBazaarSection.tsx`, `FeaturedCollectionsSection.tsx`, `FeaturedStoresSection.tsx`, `ProductListingPage.tsx`, `ProductDetailPage.tsx`, `Navbar.tsx`, `HeroSection.tsx`, `SearchModal.tsx`, `SearchResultsPage.tsx`).
-  - `USE_BACKEND_CATALOG=true` iken mock verilere sessiz fallback kapatıldı; tüm katalog ekranlarında `loading`, `error` (tekrar dene butonlu), `empty` ve `success` durumları ele alındı.
-  - `types/mall.ts` ve `catalogApi.ts` içinde alt kategoriler (`children`), ürün galeri görselleri ve varyant stok/fiyat farkı (`variantDetails`) eşlemeleri tamamlandı.
-- **Mod Seçimi (Demo vs Gerçek Backend):**
-  - `frontend/.env.local` (veya ortam değişkeni) içinde `NEXT_PUBLIC_USE_BACKEND_CATALOG=false` ayarlandığında mevcut yerel demo akışı çalışmaya devam eder.
-  - `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1` ayarlandığında tüm katalog verisi ASP.NET Core .NET 10 API'den okunur.
-- **Sonraki Faz Hazırlığı:** `docs/ARASTA_PHASE_09_3_PREPARATION_REPORT.md` oluşturuldu (kodlamaya başlanmadı).
-- **Doğrulama:**
-  - `dotnet build backend/Arasta.slnx`: **0 hata**
+## 27 Aralık 2026 — PHASE 09.2 Kapanış, Frontend Katalog Entegrasyonu ve PHASE 09.3 Hazırlığı (Tamamlandı)
+- **Commit:** `2a90b5565ba8b0506f04d3b2230d10b05e93830d` (`feat(catalog): close PHASE 09.2 with frontend catalog integration and 09.3 prep`)
+- **1. Backend Durum Doğrulaması ve Güvenlik Denetimi:**
+  - `Category`, `Vendor`, `Store`, `Product`, `ProductVariant`, `ProductStock` (`xmin` optimistic concurrency ve `ck_stock_non_negative` / `ck_reserved_non_negative`), `StockMovement`, `ProductImage`, `Collection`, `CollectionProduct`, `ProductModerationRecord`, `StoreModerationRecord` entity ve EF Core konfigürasyonları doğrulandı.
+  - Soft delete query filter'ları (`DeletedAtUtc == null`), `RequiresReModeration`, üreticinin kendi ürün/mağazasını onaylayamaması (`403`), `Arasta.Permission.*` RBAC politikaları, append-only `audit_logs` ve `sms_enabled = false` kurallarının korunduğu teyit edildi.
+  - **Görünürlük & Hiyerarşi Sertleştirmesi:**
+    - `CollectionsController.GetBySlugOrId` ve `CategoriesController.GetBySlugOrId` uçlarına anonim erişimde `IsActive` / `IsPublished` / `IsArchived` kontrolü eklendi (Admin olmayan kullanıcılar için `404`).
+    - `ProductsController.GetPublicProducts` `categorySlug` filtresi üst kategori seçildiğinde alt kategorideki ürünleri de kapsayacak şekilde (`ParentCategory.Slug`) genişletildi.
+- **2. Frontend Gerçek Katalog API Entegrasyonu (`frontend/src/`):**
+  - Merkezi `apiClient.ts` ve `catalogApi.ts` üzerinden `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` modunda kategori, koleksiyon, mağaza, ürün listeleme ve ürün detayı uçları bağlandı (yeni bir ikinci API istemcisi oluşturulmadı).
+  - `USE_BACKEND_CATALOG=true` iken mock verilere sessiz fallback kapatıldı; tüm katalog ekranlarında `loading`, `error` ("Tekrar Dene" aksiyonlu), `empty` ve `success` durumları ele alındı.
+  - `types/mall.ts` (`CategoryItem.children`, `Product.slug`, `Product.variantDetails`) ve `catalogApi.ts` (`mapBackendCategoryToFrontend`, `mapBackendCollectionToFrontend`, `mapBackendStoreToFrontend`, `mapBackendProductToFrontend`, `getBackendCatalogErrorMessage`) güncellendi.
+  - Güncellenen bileşenler: `App.tsx`, `CategoriesAndBazaarSection.tsx`, `FeaturedCollectionsSection.tsx`, `FeaturedStoresSection.tsx`, `ProductListingPage.tsx`, `ProductDetailPage.tsx`, `Navbar.tsx`, `HeroSection.tsx`, `SearchModal.tsx`, `SearchResultsPage.tsx`.
+- **3. Mod Seçimi (Demo vs Gerçek Backend):**
+  - **Demo Modu:** `frontend/.env.local` içinde `NEXT_PUBLIC_USE_BACKEND_CATALOG=false` (veya tanımsız) bırakıldığında mevcut yerel demo akışı çalışmaya devam eder.
+  - **Gerçek Backend Modu:** `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1` ayarlandığında tüm katalog verisi ASP.NET Core .NET 10 API'den okunur.
+- **4. Değişen / Eklenen Dosyalar (17 dosya) ve Migration Durumu:**
+  - **Yeni Migration:** Eklenmedi; mevcut `20261227125851_InitialIdentityAndAudit`, `20261227130850_AddAuditAppendOnlyTrigger`, `20261227131829_AddCatalogAndModeration` migration'ları korundu.
+  - **Backend (3):** `backend/Arasta.Api/Controllers/CategoriesController.cs`, `CollectionsController.cs`, `ProductsController.cs`
+  - **Frontend (12):** `frontend/src/App.tsx`, `types/mall.ts`, `services/catalogApi.ts`, `components/CategoriesAndBazaarSection.tsx`, `FeaturedCollectionsSection.tsx`, `FeaturedStoresSection.tsx`, `HeroSection.tsx`, `Navbar.tsx`, `ProductDetailPage.tsx`, `ProductListingPage.tsx`, `SearchModal.tsx`, `SearchResultsPage.tsx`
+  - **Dokümantasyon (2):** `docs/ARASTA_GELISTIRME_GUNLUGU.md`, `docs/ARASTA_PHASE_09_3_PREPARATION_REPORT.md`
+- **5. Doğrulama ve Kalan Riskler:**
+  - `dotnet build backend/Arasta.slnx --no-restore`: **0 hata**
   - `Arasta.UnitTests`: **5/5 geçti**
-  - `frontend` (`tsc --noEmit` + `next build`): **hatasız geçti**
-  - `Arasta.IntegrationTests`: `ARASTA_TEST_CONNECTION_STRING` / `ARASTA_DESIGNTIME_CONNECTION_STRING` ortam değişkeni tanımlı olmadığı için bu oturumda **0/10** (çalıştırılabilmesi için PostgreSQL test bağlantı dizesi gerekir).
+  - `frontend` (`npm install` sonrası `npm run lint` / `tsc --noEmit` + `npm run build` / `next build`): **hatasız geçti**
+  - `Arasta.IntegrationTests`: **0/10** — `ARASTA_TEST_CONNECTION_STRING` / `ARASTA_DESIGNTIME_CONNECTION_STRING` ortam değişkeni tanımlı olmadığı için bu oturumda canlı PostgreSQL entegrasyon testleri çalıştırılamadı.
+  - **Kalan Riskler:** (1) Uzak PostgreSQL üzerinde 10 entegrasyon testinin `ARASTA_TEST_CONNECTION_STRING` ile tekrar koşturulması gerekir; (2) `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` modunda canlı API + tarayıcı E2E testi henüz yapılmadı; (3) Görsel yükleme (`UnconfiguredObjectStorageService`) ve CMS içerik API'leri sonraki fazlara bırakıldı.
+
+### PHASE 09.3 Teknik Hazırlık Raporu (Kodlamaya Başlanmadı — Detay: `docs/ARASTA_PHASE_09_3_PREPARATION_REPORT.md`)
+1. **Cart ve CartItem Veri Modeli:** `commerce_carts` (`CustomerUserId?`, `GuestSessionTokenHash`, `DiscountCode`, `Currency`, `xmin`) ve `commerce_cart_items` (`ProductId`, `VariantId?`, `StoreId`, `Quantity > 0`, `CustomNote`, `CustomOrderDetailsJson`). Fiyat/stok client'tan alınmaz, her okumada DB'den doğrulanır.
+2. **Multi-Vendor Cart:** Sepet kalemleri `StoreId` bazında gruplanır; her mağaza için `IsEligibleForSale`, kargo eşiği ve alt toplam ayrı hesaplanır.
+3. **`CalculateCartPricing` Kuruş Bazlı Hesaplama:** Tam sayı `long` kuruş aritmetiği (`Arasta.Domain/Commerce/CartPricingCalculator.cs`), 3.500 TL (`350_000` kuruş) ücretsiz kargo eşiği, `AllocateProportionalKurus` ile kupon/indirim dağılımında `0` kuruş sapma ve checkout anında `CommissionRateBps` kilitleme.
+4. **`Idempotency-Key` ve Checkout Transaction Sınırları:** `commerce_idempotency_records` (`UserId + Key + RequestHash`, uyuşmazlıkta `409 DUPLICATE_IDEMPOTENCY_KEY`); stok düşümü/rezervasyonu + `MasterOrder`/`SubOrder`/`OrderItem`/`StockMovement` tek DB transaction içinde `PendingPayment` olarak oluşturulur, 3DS ağ çağrısı DB kilidi dışında yürütülür.
+5. **`MasterOrder` / `SubOrder` İlişkisi:** `commerce_master_orders` (ödeme birimi) -> `commerce_sub_orders` (satıcı mağaza bazlı teslimat/komisyon/durum makinesi, `OrderStateMachine.cs`) -> `commerce_order_items` (fiyat/SKU/varyant anlık görüntüsü).
+6. **Ödeme Sağlayıcı Adaptör Arayüzü:** `IPaymentProviderAdapter` (`Initiate3dsPaymentAsync`, `VerifyWebhookSignature`, `ParseWebhookEvent`, `RefundAsync`); `DemoPaymentAdapter` yalnızca `Development` profilinde.
+7. **`iyzico` / `PayTR` Sandbox ve 3DS Akışları:** 3DS başlatma -> callback doğrulama -> kesin onay yalnızca imzalı webhook veya sunucu-sunucu sorgusu ile; başarısız/zaman aşımında stok rezervasyonu telafi hareketiyle geri alınır.
+8. **Webhook İmza Doğrulama ve Tekrar İşleme Koruması:** Zorunlu HMAC/imza doğrulaması (hatada `401`/`403` + `audit_logs`), `commerce_payment_webhook_events` (`Provider + ExternalEventId` UNIQUE) ile replay koruması ve `PaidKurus == GrandTotalKurus` tutar kontrolü.
+9. **`AfterSalesRequest`, İptal ve İade Durum Makinesi:** `commerce_after_sales_requests` (`Cancel` | `Return`, `Requested` -> `Approved`/`Rejected` -> `Refunded`); kısmi iptal/iadede `AllocateProportionalKurus` ile net ödenen tutar aşımı ve kuruş sapması engellenir.
+10. **Sipariş Audit ve Finansal Ledger Bağlantısı:** Kritik geçişler `CorrelationId` ile `audit_logs`'a; kesinleşen ödeme, komisyon, satıcı alacağı ve iadeler append-only `finance_ledger_transactions` defterine işlenir.
+11. **Planlanan Migration ve Test Senaryoları:** `AddCommerceAndPayments` migration'ı; kuruş yuvarlama, `Idempotency-Key` paralellik, stok/`xmin` eşzamanlılık, webhook imza/tutar/replay ve kısmi iade `0` kuruş sapma testleri.
 
 ---
 
