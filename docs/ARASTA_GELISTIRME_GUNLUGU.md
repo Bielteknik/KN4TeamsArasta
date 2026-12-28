@@ -4,6 +4,20 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3.4: Gerçek Backend Tarayıcı E2E Doğrulaması & Kritik UI Hata Düzeltmeleri
+- **Canlı Ortam & Ağ Doğrulaması (`http://localhost:3000` → `http://localhost:5132/api/v1`):**
+  - `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_USE_BACKEND_COMMERCE=true` modlarında `GET /catalog/categories`, `GET /catalog/collections`, `GET /stores`, `GET /products` ve `GET /cart` uçlarının **200 OK** döndüğü ve `ejdercom_arastaDB` boşken hiçbir mock/demo ürün veya mağazanın sızmadığı doğrulandı.
+- **Canlı Tarayıcı E2E ile Tespit Edilip Düzeltilen 4 Hata:**
+  1. `Navbar.tsx` (`ddc07b6`): Yayınlanmış koleksiyon yokken `spotlightCollection.image` okunmasından kaynaklanan `TypeError` düzeltildi.
+  2. `App.tsx`: `/carsi`, `/sepet`, `/odeme`, `/siparislerim`, `/yonetim` rotalarına doğrudan gidildiğinde oluşan React SSR Hydration Mismatch hatası (`route` başlangıcı `{ page: 'home' }` + `useEffect` senkronizasyonu ile) giderildi.
+  3. `VendorDashboardPage.tsx`: Mağaza listesi boşken `activeStore.id` okunmasından kaynaklanan `TypeError` düzeltildi ve temiz boş durum ekranı eklendi.
+  4. `PlatformAdminCenter.tsx`: `if (!session)` erken dönüşünden sonra çağrılan `useMemo` hook'ları erken dönüşün üzerine alınarak `Rendered more hooks than during the previous render` hatası giderildi.
+- **Responsive & Panel Doğrulaması:**
+  - Masaüstü (`1440x900`) ve mobil (`390x844`) görünümlerde Ana Sayfa, `/carsi`, `/sepet`, `/odeme`, `/siparislerim`, `/uretici-paneli` ve `/yonetim` (sipariş/finans görünümleri dahil) sıfır console/hydration hatası ve sıfır yatay taşma ile doğrulandı.
+  - **Kalan Riskler:** `ejdercom_arastaDB` içinde henüz yayınlanmış örnek ürün/mağaza kaydı olmadığı için sepete ekleme → checkout → sipariş → iade tam tıklama zinciri tarayıcıdan ürün üzerinden yürütülemedi (API seviyesi `CommerceRealIntegrationTests` 12/12 ile doğrulandı); ayrıca Chrome AdBlock eklentisinin kendi içerik betiği konsol uyarısı üretmektedir.
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3.3: Gerçek PostgreSQL (`ejdercom_arastaDB`) Migration ve Entegrasyon Doğrulaması (Tamamlandı)
 - **Hedef Veritabanı:** `51.38.96.162:5432` / `ejdercom_arastaDB` (mevcut geliştirme verileri korunarak ileri yönde doğrulandı).
 - **Migration Zinciri:**

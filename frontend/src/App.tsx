@@ -250,11 +250,11 @@ function loadFromStorage<T>(key: string, fallback: () => T): T {
 }
 
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() =>
-    typeof window !== 'undefined'
-      ? parseRouteFromPath(window.location.pathname, window.location.search)
-      : { page: 'home' }
-  );
+  const [route, setRoute] = useState<AppRoute>({ page: 'home' });
+
+  useEffect(() => {
+    setRoute(parseRouteFromPath(window.location.pathname, window.location.search));
+  }, []);
 
   useEffect(() => {
     applyMonthlyThemeToRoot(resolveActiveMonthlyTheme(new Date()));

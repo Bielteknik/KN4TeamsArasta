@@ -322,10 +322,11 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
   ]);
 
   const activeStore =
-    flagshipStores.find((s) => s.id === activeStoreId) || flagshipStores[0];
+    flagshipStores.find((s) => s.id === activeStoreId) || flagshipStores[0] || stores[0];
+  const activeStoreIdSafe = activeStore?.id ?? '';
 
-  const activeSettings: VendorSettings = settingsByStore[activeStore.id] || {
-    storeId: activeStore.id,
+  const activeSettings: VendorSettings = settingsByStore[activeStoreIdSafe] || {
+    storeId: activeStoreIdSafe,
     dailyProductionCapacity: 5,
     defaultCarrier: 'Yurtiçi Sigortalı Atölye Kargo',
     freeShippingThreshold: 3500,
@@ -337,7 +338,9 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     notifyCustomQuote: true,
     notifyCustomerMessage: true,
     notifyOverdueTask: true,
-    payoutAccountHolder: `${activeStore.artisanName} — ${activeStore.storeName}`,
+    payoutAccountHolder: activeStore
+      ? `${activeStore.artisanName} — ${activeStore.storeName}`
+      : 'Üretici Hesabı',
     payoutBankName: 'ARASTA Demo Hakediş Hesabı',
     payoutIbanMasked: 'TR00 0000 **** **** **** 0000',
   };
@@ -348,40 +351,41 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     [customerOrders, vendorDemoOrders]
   );
   const storeOrders = useMemo(
-    () => extractVendorSubOrders(combinedOrders, activeStore.id),
-    [combinedOrders, activeStore.id]
+    () => (activeStoreIdSafe ? extractVendorSubOrders(combinedOrders, activeStoreIdSafe) : []),
+    [combinedOrders, activeStoreIdSafe]
   );
   const storeProducts = useMemo(
-    () => products.filter((p) => p.storeId === activeStore.id),
-    [products, activeStore.id]
+    () => (activeStoreIdSafe ? products.filter((p) => p.storeId === activeStoreIdSafe) : []),
+    [products, activeStoreIdSafe]
   );
   const storeTasks = useMemo(
-    () => tasks.filter((t) => t.storeId === activeStore.id),
-    [tasks, activeStore.id]
+    () => (activeStoreIdSafe ? tasks.filter((t) => t.storeId === activeStoreIdSafe) : []),
+    [tasks, activeStoreIdSafe]
   );
   const storeConversations = useMemo(
-    () => conversations.filter((c) => c.storeId === activeStore.id),
-    [conversations, activeStore.id]
+    () => (activeStoreIdSafe ? conversations.filter((c) => c.storeId === activeStoreIdSafe) : []),
+    [conversations, activeStoreIdSafe]
   );
   const storeQuotes = useMemo(() => {
+    if (!activeStoreIdSafe) return [];
     const map = new Map<string, BulkQuoteRequest>();
     for (const q of [...customerBulkQuotes, ...vendorExtraQuotes]) {
-      if (q.storeId === activeStore.id && !map.has(q.id)) {
+      if (q.storeId === activeStoreIdSafe && !map.has(q.id)) {
         map.set(q.id, q);
       }
     }
     return Array.from(map.values());
-  }, [customerBulkQuotes, vendorExtraQuotes, activeStore.id]);
+  }, [customerBulkQuotes, vendorExtraQuotes, activeStoreIdSafe]);
 
   const storePayouts = useMemo(
-    () => payouts.filter((p) => p.storeId === activeStore.id),
-    [payouts, activeStore.id]
+    () => (activeStoreIdSafe ? payouts.filter((p) => p.storeId === activeStoreIdSafe) : []),
+    [payouts, activeStoreIdSafe]
   );
   const storeReviews = useMemo(
-    () => reviews.filter((r) => r.storeId === activeStore.id),
-    [reviews, activeStore.id]
+    () => (activeStoreIdSafe ? reviews.filter((r) => r.storeId === activeStoreIdSafe) : []),
+    [reviews, activeStoreIdSafe]
   );
-  const storeAnnouncements = announcementsByStore[activeStore.id] || [];
+  const storeAnnouncements = announcementsByStore[activeStoreIdSafe] || [];
 
   // Unified Order Mutators (sync back to customerOrders if owned by customer!)
   const handleUpdateOrderStatus = (
@@ -770,6 +774,27 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
       </div>
     </div>
   );
+
+  if (!activeStore) {
+    return (
+      <div className="min-h-screen bg-[#F5F0E8] text-[#20201F] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-[8px] border border-[#D9CEBE] bg-[#FFFFFF] p-8 text-center space-y-4">
+          <h1 className="text-xl font-bold">Henüz aktif üretici mağazanız yok</h1>
+          <p className="text-sm text-[#6B6257]">
+            Gerçek katalog modunda mağaza kaydınız oluşturulduğunda sipariş, ürün ve hakediş yönetimi burada görünecektir.
+          </p>
+          <button
+            type="button"
+            onClick={onExitVendorPanel}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[8px] bg-[#20201F] text-[#F5F0E8] text-xs font-semibold hover:opacity-90 transition-opacity"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Müşteri Çarşısına Dön</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-[#F5F0E8] text-[#20201F] flex">

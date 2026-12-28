@@ -256,17 +256,6 @@ export const PlatformAdminCenter: React.FC<PlatformAdminCenterProps> = ({
     finans: false,
   });
 
-  // Protected Route Guard: block unauthorized / unauthenticated visitors cleanly
-  if (!session) {
-    return (
-      <AdminAccessGate
-        requestedPath={requestedPath}
-        onAuthenticate={onAuthenticate}
-        onReturnToStorefront={onReturnToStorefront}
-      />
-    );
-  }
-
   const pendingVendorCount = useMemo(
     () => vendorRows.filter((v) => v.governance.status === 'pending').length,
     [vendorRows]
@@ -279,6 +268,17 @@ export const PlatformAdminCenter: React.FC<PlatformAdminCenterProps> = ({
     () => supportTickets.filter((t) => t.status !== 'Çözüldü').length,
     [supportTickets]
   );
+
+  // Protected Route Guard: block unauthorized / unauthenticated visitors cleanly
+  if (!session) {
+    return (
+      <AdminAccessGate
+        requestedPath={requestedPath}
+        onAuthenticate={onAuthenticate}
+        onReturnToStorefront={onReturnToStorefront}
+      />
+    );
+  }
 
   const hasCurrentModuleAccess = canAccessAdminModule(session, activeModule);
 
