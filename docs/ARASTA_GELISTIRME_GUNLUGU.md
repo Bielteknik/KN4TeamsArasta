@@ -4,6 +4,18 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3.2: Test Ortamı Hazırlığı, Çift Frontend Modu & Ödeme Yapılandırması
+- **Yapılandırma Denetimi ve Güvenli Şablonlar (`backend/Arasta.Api/appsettings*.json`):**
+  - `appsettings.json` ve `appsettings.Development.json` dosyalarında gizli bilgi bulunmadığı doğrulandı; `CommercePricing` ve `Payments` (`Iyzico`, `PayTr`, `DefaultProvider`) yapısal alanları gizli değer içermeden eklendi (`Production` varsayılanı `iyzico`, `Development` varsayılanı `demo`).
+  - [ARASTA_TEST_AND_PAYMENT_ENV_SETUP.md](docs/ARASTA_TEST_AND_PAYMENT_ENV_SETUP.md) oluşturuldu: izole `arasta_test` veritabanı kurulumu, PowerShell ortam değişkenleri (`ARASTA_TEST_CONNECTION_STRING`, `ARASTA_DESIGNTIME_CONNECTION_STRING`), sıralı migration zinciri, `iyzico`/`PayTR` sandbox ayarları ve frontend çift mod kılavuzu belgelendi.
+- **Frontend Çift Gerçek Backend Modu Doğrulaması:**
+  - `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_USE_BACKEND_COMMERCE=true` birlikte ayarlanarak `tsc --noEmit` + `next build` hatasız çalıştırıldı; merkezi `apiClient.ts` korundu.
+- **Test Veritabanı & Entegrasyon Durumu:**
+  - `ARASTA_TEST_CONNECTION_STRING` ve `ARASTA_DESIGNTIME_CONNECTION_STRING` ortamda tanımlı olmadığı için `arasta_test` veritabanına bağlanılamadı; üretim veritabanına dokunulmadı; `Arasta.IntegrationTests` (11 test) bu nedenle **koşturulamadı (bekleyen doğrulama)**.
+  - `dotnet build backend/Arasta.slnx --no-restore`: **0 hata**; `Arasta.UnitTests`: **14/14 geçti**.
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3.1: Ödeme Sözleşmesi Düzeltmeleri, Panel Entegrasyonları ve Doğrulama Raporu
 - **Ödeme Adaptörü Sözleşme Düzeltmeleri (Resmî Dokümantasyon Karşılaştırması Sonucu):**
   - `IyzicoPaymentProviderAdapter`: `X-Iyz-Signature-V3` doğrulama payload'una eksik olan `paymentConversationId` alanı eklendi (`secretKey + iyziEventType + paymentId + paymentConversationId + status`, lowercase hex HMAC-SHA256).
