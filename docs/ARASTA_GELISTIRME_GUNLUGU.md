@@ -5,13 +5,15 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 ---
 
 ## 28 Aralık 2026 — PHASE 09.3.5: 2 Üreticili Ticari Akış, Finans/Negatif API Testleri & JWT Auth Entegrasyonu
-- **Frontend JWT Oturum Entegrasyonu (`frontend/src/services/authApi.ts`, `AccountModal.tsx`, `AdminAccessGate.tsx`, `CheckoutPage.tsx`, `App.tsx`):**
+- **Commit:** `c16a4068cd95b3647e023c805569286ca5dd1026` (Önceki faz commit'leri: `2a90b55`, `afd992b`, `3bcfa44`, `e15e89c`, `74be6b1`, `05613e9`, `ddc07b6`, `e4d3bbc`)
+- **Frontend JWT Oturum Entegrasyonu (`frontend/src/services/authApi.ts`, `AccountModal.tsx`, `AdminAccessGate.tsx`, `types/admin.ts`, `CheckoutPage.tsx`, `App.tsx`):**
   - Müşteri, üretici ve yönetici için `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout` ve misafir sepeti birleştirme (`/cart/merge`) arayüzleri bağlandı; `CheckoutPage` gerçek `submitBackendCheckout` sonucunu bekleyecek şekilde güncellendi.
 - **2 Üreticili İzole Veri & Tam Ticari Akış Doğrulaması (API + Gerçek `ejdercom_arastaDB`):**
-  - `runId: 2d6d1e61` ile 2 mağaza, 2 onaylı ürün, varyant, stok, çok satıcılı sepet (`580.000` kuruş + `14.500` kargo - `29.000` `CARSI3` = `565.500` kuruş), `Idempotency-Key` (`201` / `409`), imzalı Demo webhook (`200` + replay `deduplicated: true`), üretici durum geçişleri, kısmi iade (`190.000` kuruş + `22.800` komisyon iadesi) ve `7` append-only `finance_ledger_transactions` kaydı kuruşu kuruşuna doğrulandı.
+  - `runId: 2d6d1e61` ile `1` müşteri, `2` üretici, `2` onaylı mağaza (`6978463c...`, `b71040b0...`), `2` onaylı ürün (`200.000` ve `180.000` kuruş), varyant ve stok API üzerinden oluşturuldu.
+  - Çok satıcılı sepet (`580.000` kuruş + `14.500` kargo - `29.000` `CARSI3` = `565.500` kuruş), `Idempotency-Key` (`201` / replay `201` / farklı gövde `409`), imzalı Demo webhook (`200` + replay `deduplicated: true`), üretici durum geçişleri (`Preparing -> ReadyToShip -> Shipped -> Delivered`), kısmi iade (`190.000` kuruş + `22.800` komisyon iadesi) ve `7` append-only `finance_ledger_transactions` kaydı kuruşu kuruşuna doğrulandı.
   - Negatif testler: yetersiz stok (`422`), geçersiz varyant (`400`), başka müşteri siparişi (`403`), başka üretici alt siparişi (`403`), hatalı webhook imzası (`401`) doğrulandı.
   - **Engel (Tarayıcı E2E):** 2 üreticili veri üzerinde canlı Chrome E2E turu `DevToolsActivePort` bağlantısı koptuğu için tarayıcıdan tamamlanamadı; detaylar [ARASTA_PHASE_09_3_5_E2E_REPORT.md](docs/ARASTA_PHASE_09_3_5_E2E_REPORT.md) içinde raporlandı.
-- **Temizlik & Doğrulama:** Manifest kayıtları temizlendi (`products=0`, `stores=0`); `Arasta.UnitTests` (**14/14**), `Arasta.IntegrationTests` (**12/12**), `tsc --noEmit` + `next build` hatasız geçti.
+- **Temizlik & Doğrulama:** Manifest kayıtları temizlendi (`carts=1, products=2, stores=2, categories=1, vendors=2, users=3`; `/products` ve `/stores` `totalCount = 0`; `audit_logs` ve `finance_ledger_transactions` append-only korundu); `dotnet build` (**0 hata**), `Arasta.UnitTests` (**14/14**), `Arasta.IntegrationTests` (**12/12**), `tsc --noEmit` + `next build` hatasız geçti.
 
 ---
 
