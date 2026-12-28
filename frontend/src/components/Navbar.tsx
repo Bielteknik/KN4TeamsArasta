@@ -721,33 +721,44 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Right: Featured Collection Spotlight */}
             <div className="col-span-3">
-              <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] overflow-hidden h-full flex flex-col justify-between">
-                <div>
-                  <MediaFrame
-                    src={spotlightCollection.image}
-                    alt={spotlightCollection.title}
-                    className="aspect-[4/3]"
-                  />
-                  <div className="p-4">
-                    <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--theme-accent)] font-semibold">
-                      {spotlightCollection.curatorNote}
-                    </p>
-                    <h4 className="text-base font-bold text-[var(--theme-text)] mt-1 leading-snug">
-                      {spotlightCollection.title}
-                    </h4>
+              {spotlightCollection ? (
+                <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] overflow-hidden h-full flex flex-col justify-between">
+                  <div>
+                    <MediaFrame
+                      src={spotlightCollection.image}
+                      alt={spotlightCollection.title}
+                      className="aspect-[4/3]"
+                    />
+                    <div className="p-4">
+                      <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--theme-accent)] font-semibold">
+                        {spotlightCollection.curatorNote}
+                      </p>
+                      <h4 className="text-base font-bold text-[var(--theme-text)] mt-1 leading-snug">
+                        {spotlightCollection.title}
+                      </h4>
+                    </div>
+                  </div>
+                  <div className="px-4 pb-4 pt-2 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCategoryClick(spotlightCollection.categorySlug)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--theme-text)] underline underline-offset-4 hover:text-[var(--theme-accent)]"
+                    >
+                      <span>Koleksiyonu İncele</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="px-4 pb-4 pt-2 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCategoryClick(spotlightCollection.categorySlug)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--theme-text)] underline underline-offset-4 hover:text-[var(--theme-accent)]"
-                  >
-                    <span>Koleksiyonu İncele</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
+              ) : (
+                <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] p-5 h-full flex flex-col justify-center text-center">
+                  <p className="text-xs font-semibold text-[var(--theme-text)]">
+                    Öne çıkan koleksiyon henüz yok
+                  </p>
+                  <p className="text-[11px] text-[var(--theme-text-muted)] mt-1">
+                    Yayınlanan koleksiyonlar burada görünecektir.
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
