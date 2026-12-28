@@ -11,6 +11,10 @@ interface AccountModalProps {
   bulkQuoteCount: number;
   addressCount: number;
   followedStoreCount: number;
+  backendUserEmail?: string | null;
+  backendUserRole?: string | null;
+  onBackendLogin?: (email: string, password: string) => Promise<void>;
+  onBackendLogout?: () => Promise<void>;
   onUpdateStoreStory: (storeId: string, updatedStory: string, updatedManifesto: string) => void;
   onOpenStorePreview: (storeId: string) => void;
   onOpenOrders: (initialTab?: 'orders' | 'quotes') => void;
@@ -25,12 +29,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   bulkQuoteCount,
   addressCount,
   followedStoreCount,
+  backendUserEmail,
+  backendUserRole,
+  onBackendLogin,
+  onBackendLogout,
   onUpdateStoreStory,
   onOpenStorePreview,
   onOpenOrders,
   onOpenVendorPanel,
 }) => {
   const [activeTab, setActiveTab] = useState<'collector' | 'artisan-studio'>('collector');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
   const [selectedStoreId, setSelectedStoreId] = useState(stores[0]?.id || '');
   const activeStore = stores.find((s) => s.id === selectedStoreId) || stores[0];
 
@@ -97,6 +109,76 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {onBackendLogin && (
+          <div className="px-6 py-4 border-b border-[var(--theme-border)] bg-[var(--theme-surface-muted)]">
+            {backendUserEmail ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <span className="font-semibold text-[var(--theme-text)]">
+                    Aktif Oturum: {backendUserEmail}
+                  </span>{' '}
+                  {backendUserRole && (
+                    <span className="text-[var(--theme-text-muted)]">({backendUserRole})</span>
+                  )}
+                </div>
+                {onBackendLogout && (
+                  <button
+                    type="button"
+                    onClick={() => void onBackendLogout()}
+                    className="px-3 py-1.5 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] text-xs font-semibold text-[var(--theme-text)] hover:border-[var(--theme-primary)]"
+                  >
+                    Çıkış Yap
+                  </button>
+                )}
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setAuthError(null);
+                  setAuthBusy(true);
+                  try {
+                    await onBackendLogin(loginEmail, loginPassword);
+                    setLoginPassword('');
+                  } catch (err) {
+                    setAuthError(err instanceof Error ? err.message : 'Giriş başarısız.');
+                  } finally {
+                    setAuthBusy(false);
+                  }
+                }}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+              >
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="E-posta adresiniz"
+                  className="flex-1 px-3 py-2 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text)]"
+                />
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Parola"
+                  className="flex-1 px-3 py-2 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text)]"
+                />
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="px-4 py-2 rounded-[8px] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold disabled:opacity-60"
+                >
+                  {authBusy ? 'Giriş...' : 'Giriş Yap'}
+                </button>
+              </form>
+            )}
+            {authError && (
+              <p className="text-xs text-red-700 mt-2">{authError}</p>
+            )}
+          </div>
+        )}
 
         {/* Mode Switch */}
         <div className="px-6 pt-5 flex items-center gap-2 border-b border-[var(--theme-border)] pb-4">

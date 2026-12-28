@@ -4,6 +4,17 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3.5: 2 Üreticili Ticari Akış, Finans/Negatif API Testleri & JWT Auth Entegrasyonu
+- **Frontend JWT Oturum Entegrasyonu (`frontend/src/services/authApi.ts`, `AccountModal.tsx`, `AdminAccessGate.tsx`, `CheckoutPage.tsx`, `App.tsx`):**
+  - Müşteri, üretici ve yönetici için `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout` ve misafir sepeti birleştirme (`/cart/merge`) arayüzleri bağlandı; `CheckoutPage` gerçek `submitBackendCheckout` sonucunu bekleyecek şekilde güncellendi.
+- **2 Üreticili İzole Veri & Tam Ticari Akış Doğrulaması (API + Gerçek `ejdercom_arastaDB`):**
+  - `runId: 2d6d1e61` ile 2 mağaza, 2 onaylı ürün, varyant, stok, çok satıcılı sepet (`580.000` kuruş + `14.500` kargo - `29.000` `CARSI3` = `565.500` kuruş), `Idempotency-Key` (`201` / `409`), imzalı Demo webhook (`200` + replay `deduplicated: true`), üretici durum geçişleri, kısmi iade (`190.000` kuruş + `22.800` komisyon iadesi) ve `7` append-only `finance_ledger_transactions` kaydı kuruşu kuruşuna doğrulandı.
+  - Negatif testler: yetersiz stok (`422`), geçersiz varyant (`400`), başka müşteri siparişi (`403`), başka üretici alt siparişi (`403`), hatalı webhook imzası (`401`) doğrulandı.
+  - **Engel (Tarayıcı E2E):** 2 üreticili veri üzerinde canlı Chrome E2E turu `DevToolsActivePort` bağlantısı koptuğu için tarayıcıdan tamamlanamadı; detaylar [ARASTA_PHASE_09_3_5_E2E_REPORT.md](docs/ARASTA_PHASE_09_3_5_E2E_REPORT.md) içinde raporlandı.
+- **Temizlik & Doğrulama:** Manifest kayıtları temizlendi (`products=0`, `stores=0`); `Arasta.UnitTests` (**14/14**), `Arasta.IntegrationTests` (**12/12**), `tsc --noEmit` + `next build` hatasız geçti.
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3.4: Gerçek Backend Tarayıcı E2E Doğrulaması & Kritik UI Hata Düzeltmeleri
 - **Canlı Ortam & Ağ Doğrulaması (`http://localhost:3000` → `http://localhost:5132/api/v1`):**
   - `NEXT_PUBLIC_USE_BACKEND_CATALOG=true` ve `NEXT_PUBLIC_USE_BACKEND_COMMERCE=true` modlarında `GET /catalog/categories`, `GET /catalog/collections`, `GET /stores`, `GET /products` ve `GET /cart` uçlarının **200 OK** döndüğü ve `ejdercom_arastaDB` boşken hiçbir mock/demo ürün veya mağazanın sızmadığı doğrulandı.

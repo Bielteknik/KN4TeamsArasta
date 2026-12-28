@@ -55,7 +55,7 @@ interface CheckoutPageProps {
     paymentGateway: PaymentGatewaySlot;
     orderNote?: string;
     idempotencyKey?: string;
-  }) => MasterOrder;
+  }) => Promise<MasterOrder> | MasterOrder;
   onBackToCart: () => void;
   onOpenOrders: (initialTab?: 'orders' | 'quotes', orderId?: string) => void;
   onOpenStore: (storeId: string) => void;
@@ -239,7 +239,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     setAddressError(null);
   };
 
-  const executeAuthorization = (scenarioOverride?: DemoPaymentScenario) => {
+  const executeAuthorization = async (scenarioOverride?: DemoPaymentScenario) => {
     if (submittingRef.current || createdOrder) return;
     setSubmitError(null);
     setPaymentFailure(null);
@@ -335,7 +335,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           : invoiceAddressLine.trim(),
       };
 
-      const order = onPlaceDemoOrder({
+      const order = await onPlaceDemoOrder({
         shippingAddress: activeAddress,
         invoiceInfo,
         paymentMethod,

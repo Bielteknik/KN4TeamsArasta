@@ -70,7 +70,7 @@ export interface AdminUserAccount {
   emailVerified: boolean;
   isActive: boolean;
   lastLoginAt: string;
-  isDemoAccount: true;
+  isDemoAccount: boolean;
 }
 
 export interface AdminUserSession {
@@ -80,7 +80,7 @@ export interface AdminUserSession {
   authenticatedAt: string;
   authenticatedAtUtc?: string;
   expiresAtUtc?: string;
-  authMode: 'client_demo_session';
+  authMode: 'client_demo_session' | 'backend_jwt';
   verificationChannel: 'email';
 }
 

@@ -9,6 +9,12 @@ import {
 } from './data/mallData';
 import { ArastaApiError, getInMemoryAccessToken } from './services/apiClient';
 import {
+  loginWithBackend,
+  logoutFromBackend,
+  refreshBackendSession,
+} from './services/authApi';
+import { BackendAuthenticatedUser } from './utils/authSession';
+import {
   USE_BACKEND_CATALOG,
   fetchCatalogCategories,
   fetchCatalogCollections,
@@ -31,6 +37,7 @@ import {
   fetchAdminBackendOrders,
   fetchAdminFinanceLedger,
   fetchBackendCart,
+  fetchMyBackendOrderById,
   fetchMyBackendOrders,
   fetchVendorBackendOrders,
   mapBackendMasterOrderToFrontend,
@@ -290,6 +297,7 @@ export default function App() {
   );
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productDetailError, setProductDetailError] = useState<string | null>(null);
+  const [backendUser, setBackendUser] = useState<BackendAuthenticatedUser | null>(null);
 
   const loadBackendCatalog = useCallback(async () => {
     if (!USE_BACKEND_CATALOG) return;
@@ -399,6 +407,21 @@ export default function App() {
     },
     []
   );
+
+  useEffect(() => {
+    if (!USE_BACKEND_COMMERCE && !USE_BACKEND_CATALOG) return;
+    void refreshBackendSession().then((auth) => {
+      if (auth) {
+        setBackendUser(auth.user);
+        if (USE_BACKEND_COMMERCE) {
+          void fetchBackendCart().then((dto) => syncCartFromBackendDto(dto, products)).catch(() => {});
+          void fetchMyBackendOrders(1, 30)
+            .then((res) => setOrders(res.items.map(mapBackendMasterOrderToFrontend)))
+            .catch(() => {});
+        }
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (!USE_BACKEND_COMMERCE) return;
@@ -1898,14 +1921,14 @@ export default function App() {
   );
 
   const handlePlaceDemoOrder = useCallback(
-    (params: {
+    async (params: {
       shippingAddress: CustomerAddress;
       invoiceInfo: InvoiceInfo;
       paymentMethod: PaymentMethod;
       paymentGateway: PaymentGatewaySlot;
       orderNote?: string;
       idempotencyKey?: string;
-    }): MasterOrder => {
+    }): Promise<MasterOrder> => {
       if (
         params.idempotencyKey &&
         processedCheckoutOrdersRef.current.has(params.idempotencyKey)
@@ -1915,46 +1938,44 @@ export default function App() {
 
       if (USE_BACKEND_COMMERCE) {
         const key = params.idempotencyKey || `chk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        void submitBackendCheckout(
-          {
-            shippingAddress: {
-              fullName: params.shippingAddress.fullName,
-              phone: params.shippingAddress.phone,
-              city: params.shippingAddress.city,
-              district: params.shippingAddress.district,
-              addressLine: params.shippingAddress.addressLine,
+        try {
+          const res = await submitBackendCheckout(
+            {
+              shippingAddress: {
+                fullName: params.shippingAddress.fullName,
+                phone: params.shippingAddress.phone,
+                city: params.shippingAddress.city,
+                district: params.shippingAddress.district,
+                addressLine: params.shippingAddress.addressLine,
+              },
+              discountCode: discountCode || null,
+              paymentProvider:
+                params.paymentGateway.adapterId === 'iyzico'
+                  ? 'iyzico'
+                  : params.paymentGateway.adapterId === 'paytr'
+                    ? 'paytr'
+                    : 'demo',
             },
-            discountCode: discountCode || null,
-            paymentProvider:
-              params.paymentGateway.adapterId === 'iyzico'
-                ? 'iyzico'
-                : params.paymentGateway.adapterId === 'paytr'
-                  ? 'paytr'
-                  : 'demo',
-          },
-          key
-        )
-          .then((res) => {
-            setCart([]);
-            setDiscountCode('');
-            if (res.threeDsRedirectUrl && typeof window !== 'undefined') {
-              showToast(`Sipariş ${res.orderNumber} oluşturuldu, 3DS doğrulamaya yönlendiriliyorsunuz.`);
-            } else {
-              showToast(`Sipariş ${res.orderNumber} oluşturuldu.`);
-            }
-            if (getInMemoryAccessToken()) {
-              void fetchMyBackendOrders(1, 30).then((list) =>
-                setOrders(list.items.map(mapBackendMasterOrderToFrontend))
-              );
-            }
-          })
-          .catch((err) => {
-            showToast(
-              err instanceof ArastaApiError
-                ? err.problem.detail
-                : 'Checkout işlemi başarısız oldu.'
-            );
-          });
+            key
+          );
+          setCart([]);
+          setDiscountCode('');
+          showToast(`Sipariş ${res.orderNumber} oluşturuldu (${res.paymentStatus}).`);
+          const detail = await fetchMyBackendOrderById(res.masterOrderId);
+          const mapped = mapBackendMasterOrderToFrontend(detail);
+          setOrders((prev) => [mapped, ...prev.filter((o) => o.id !== mapped.id)]);
+          if (params.idempotencyKey) {
+            processedCheckoutOrdersRef.current.set(params.idempotencyKey, mapped);
+          }
+          return mapped;
+        } catch (err) {
+          const msg =
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'Checkout işlemi başarısız oldu.';
+          showToast(msg);
+          throw new Error(msg);
+        }
       }
 
       const pricing = calculateCartPricing(cart, discountCode);
@@ -3744,6 +3765,36 @@ export default function App() {
         bulkQuoteCount={bulkQuotes.length}
         addressCount={addresses.length}
         followedStoreCount={uniqueFollowedStoreIds.length}
+        backendUserEmail={backendUser?.email ?? null}
+        backendUserRole={backendUser?.userType ?? null}
+        onBackendLogin={
+          USE_BACKEND_COMMERCE || USE_BACKEND_CATALOG
+            ? async (email, password) => {
+                const auth = await loginWithBackend(email, password);
+                setBackendUser(auth.user);
+                showToast(`Hoş geldiniz, ${auth.user.fullName}`);
+                if (USE_BACKEND_COMMERCE) {
+                  const [cDto, oRes] = await Promise.all([
+                    fetchBackendCart(),
+                    fetchMyBackendOrders(1, 30),
+                  ]);
+                  syncCartFromBackendDto(cDto, products);
+                  setOrders(oRes.items.map(mapBackendMasterOrderToFrontend));
+                }
+              }
+            : undefined
+        }
+        onBackendLogout={
+          USE_BACKEND_COMMERCE || USE_BACKEND_CATALOG
+            ? async () => {
+                await logoutFromBackend();
+                setBackendUser(null);
+                setCart([]);
+                setOrders([]);
+                showToast('Oturum kapatıldı.');
+              }
+            : undefined
+        }
         onUpdateStoreStory={handleUpdateStoreStory}
         onOpenStorePreview={handleOpenStore}
         onOpenOrders={handleOpenOrdersPage}

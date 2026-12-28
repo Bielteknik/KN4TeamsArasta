@@ -9,7 +9,10 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { DEMO_ADMIN_ACCOUNTS } from '../../data/adminDemoData';
-import { AdminUserAccount, AdminUserSession } from '../../types/admin';
+import { loginWithBackend } from '../../services/authApi';
+import { USE_BACKEND_CATALOG } from '../../services/catalogApi';
+import { USE_BACKEND_COMMERCE } from '../../services/commerceApi';
+import { AdminRoleId, AdminUserAccount, AdminUserSession } from '../../types/admin';
 import { ADMIN_ROLES, getAccessibleModules } from '../../utils/adminRbac';
 import { formatTurkishDateTime } from '../../utils/commerce';
 import { AdminDemoNoticeBanner, AdminStatusTag } from './shared/AdminPrimitives';
@@ -31,7 +34,10 @@ export const AdminAccessGate: React.FC<AdminAccessGateProps> = ({
   const [emailInput, setEmailInput] = useState<string>(
     DEMO_ADMIN_ACCOUNTS[0].email
   );
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isBackendAuthMode = USE_BACKEND_CATALOG || USE_BACKEND_COMMERCE;
 
   const selectedAccount: AdminUserAccount =
     DEMO_ADMIN_ACCOUNTS.find((a) => a.id === selectedAccountId) ??
@@ -44,9 +50,46 @@ export const AdminAccessGate: React.FC<AdminAccessGateProps> = ({
     setErrorMessage(null);
   };
 
-  const handleDemoSignIn = (e: React.FormEvent) => {
+  const handleDemoSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = emailInput.trim().toLowerCase();
+
+    if (isBackendAuthMode && passwordInput.length > 0) {
+      setIsAuthenticating(true);
+      setErrorMessage(null);
+      try {
+        const res = await loginWithBackend(normalized, passwordInput);
+        if (res.user.userType !== 'Admin' || !res.user.adminRoleId) {
+          setErrorMessage('Bu hesap platform yönetim yetkisine sahip değil.');
+          return;
+        }
+        const roleId = res.user.adminRoleId as AdminRoleId;
+        const roleDef = ADMIN_ROLES[roleId];
+        onAuthenticate({
+          user: {
+            id: res.user.id,
+            fullName: res.user.fullName,
+            email: res.user.email,
+            roleId,
+            department: res.user.department ?? 'Platform Yönetimi',
+            isActive: res.user.isActive,
+            emailVerified: res.user.emailVerified,
+            isDemoAccount: false,
+            lastLoginAt: formatTurkishDateTime(new Date()),
+          },
+          role: roleDef,
+          authenticatedAt: formatTurkishDateTime(new Date()),
+          authMode: 'backend_jwt',
+          verificationChannel: 'email',
+        });
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Yönetici girişi başarısız.');
+      } finally {
+        setIsAuthenticating(false);
+      }
+      return;
+    }
+
     const matched = DEMO_ADMIN_ACCOUNTS.find(
       (a) => a.email.toLowerCase() === normalized
     );
@@ -223,6 +266,31 @@ export const AdminAccessGate: React.FC<AdminAccessGateProps> = ({
                   />
                 </div>
               </div>
+
+              {isBackendAuthMode && (
+                <div>
+                  <label
+                    htmlFor="admin-password-input"
+                    className="block text-[11px] font-bold uppercase tracking-[0.04em] text-[#334155] mb-1.5"
+                  >
+                    Yönetici Parolası (Backend JWT)
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="admin-password-input"
+                      type="password"
+                      value={passwordInput}
+                      onChange={(e) => {
+                        setPasswordInput(e.target.value);
+                        setErrorMessage(null);
+                      }}
+                      placeholder="Parolanızı girin"
+                      className="w-full pl-9 pr-3 py-2 h-[38px] rounded-[8px] border border-[#CBD5E1] text-xs text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] p-3 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
