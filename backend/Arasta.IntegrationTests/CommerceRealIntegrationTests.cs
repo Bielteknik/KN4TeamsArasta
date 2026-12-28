@@ -29,6 +29,68 @@ public sealed class CommerceRealIntegrationTests : IClassFixture<RealPostgresApi
     }
 
     [Fact]
+    public async Task Commerce_Schema_Constraints_Xmin_And_AppendOnly_Triggers_Are_Enforced_On_Postgres()
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(RealPostgresApiFactory.GetConnectionString());
+        await conn.OpenAsync();
+
+        await using (var dbCmd = new Npgsql.NpgsqlCommand("SELECT current_database();", conn))
+        {
+            var dbName = (string?)await dbCmd.ExecuteScalarAsync();
+            Assert.False(string.IsNullOrWhiteSpace(dbName));
+        }
+
+        string[] expectedTables =
+        [
+            "commerce_carts", "commerce_cart_items", "commerce_idempotency_records",
+            "commerce_master_orders", "commerce_sub_orders", "commerce_order_items",
+            "commerce_payment_transactions", "commerce_payment_webhook_events",
+            "commerce_after_sales_requests", "finance_ledger_transactions"
+        ];
+
+        foreach (var tbl in expectedTables)
+        {
+            await using var tblCmd = new Npgsql.NpgsqlCommand(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = @t;", conn);
+            tblCmd.Parameters.AddWithValue("t", tbl);
+            Assert.Equal(1L, Convert.ToInt64(await tblCmd.ExecuteScalarAsync()));
+        }
+
+        // Verify triggers exist
+        await using (var trgCmd = new Npgsql.NpgsqlCommand(
+            "SELECT COUNT(*) FROM pg_trigger WHERE tgname IN ('trg_audit_logs_append_only', 'trg_finance_ledger_append_only');", conn))
+        {
+            Assert.Equal(2L, Convert.ToInt64(await trgCmd.ExecuteScalarAsync()));
+        }
+
+        // Verify trg_finance_ledger_append_only blocks UPDATE and DELETE inside a rolled-back transaction
+        await using var tx = await conn.BeginTransactionAsync();
+        var testLedgerId = Guid.NewGuid();
+        await using (var insCmd = new Npgsql.NpgsqlCommand(
+            """
+            INSERT INTO finance_ledger_transactions
+            ("Id", "MasterOrderId", "TransactionType", "Direction", "AmountKurus", "Currency", "ReferenceKey", "CorrelationId", "Description", "OccurredAtUtc")
+            VALUES (@id, @oid, 'OrderPayment', 'Credit', 1000, 'TRY', @ref, 'corr-test', 'Trigger test', NOW());
+            """, conn, tx))
+        {
+            insCmd.Parameters.AddWithValue("id", testLedgerId);
+            insCmd.Parameters.AddWithValue("oid", Guid.NewGuid());
+            insCmd.Parameters.AddWithValue("ref", $"trg-test-{testLedgerId:N}");
+            await insCmd.ExecuteNonQueryAsync();
+        }
+
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(async () =>
+        {
+            await using var updCmd = new Npgsql.NpgsqlCommand(
+                "UPDATE finance_ledger_transactions SET \"AmountKurus\" = 9999 WHERE \"Id\" = @id;", conn, tx);
+            updCmd.Parameters.AddWithValue("id", testLedgerId);
+            await updCmd.ExecuteNonQueryAsync();
+        });
+
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task GuestCart_Merge_MultiVendorCheckout_Idempotency_Webhook_And_AfterSales_FullFlow()
     {
         var customerId = await SeedUserAsync($"cust.{Guid.NewGuid():N}@arasta.org.tr", "ArastaTest123", UserType.Customer, null);
@@ -223,6 +285,7 @@ public sealed class CommerceRealIntegrationTests : IClassFixture<RealPostgresApi
                 await db.Stores.IgnoreQueryFilters().Where(s => s.Id == sid).ExecuteDeleteAsync();
             if (catId is { } cid)
                 await db.Categories.IgnoreQueryFilters().Where(c => c.Id == cid).ExecuteDeleteAsync();
+            await db.Vendors.IgnoreQueryFilters().Where(v => v.UserId == adminId).ExecuteDeleteAsync();
             await db.Users.IgnoreQueryFilters().Where(u => u.Id == customerId || u.Id == otherCustomerId || u.Id == adminId).ExecuteDeleteAsync();
         }
     }

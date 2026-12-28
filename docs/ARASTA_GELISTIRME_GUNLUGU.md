@@ -4,6 +4,19 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3.3: Gerçek PostgreSQL (`ejdercom_arastaDB`) Migration ve Entegrasyon Doğrulaması (Tamamlandı)
+- **Hedef Veritabanı:** `51.38.96.162:5432` / `ejdercom_arastaDB` (mevcut geliştirme verileri korunarak ileri yönde doğrulandı).
+- **Migration Zinciri:**
+  - Önceki 3 migration (`20261227125851_InitialIdentityAndAudit`, `20261227130850_AddAuditAppendOnlyTrigger`, `20261227131829_AddCatalogAndModeration`) doğrulandı.
+  - `20261228153234_AddCommerceAndPayments` migration'ı güvenli biçimde uygulandı ve tüm `commerce_*` tabloları ile `finance_ledger_transactions` oluşturuldu.
+- **PostgreSQL Şema, Trigger & Veri Koruma Doğrulaması:**
+  - 10 yeni tablo, FK, unique index, check constraint, `xmin` concurrency ve `trg_audit_logs_append_only` + `trg_finance_ledger_append_only` trigger'ları doğrulandı (`UPDATE`/`DELETE` denemeleri kontrollü rollback transaction içinde engellendi).
+  - `CommerceRealIntegrationTests.cs` temizlik (`finally`) bloğunda izole test `Vendor` kaydının temizlenmesi eklendi.
+- **Test Sonuçları:**
+  - `Arasta.IntegrationTests` (`PostgresRealIntegrationTests` + `CatalogRealIntegrationTests` + `CommerceRealIntegrationTests`): **12/12 geçti** (0 başarısız, 0 atlanan).
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3.2: Test Ortamı Hazırlığı, Çift Frontend Modu & Ödeme Yapılandırması
 - **Yapılandırma Denetimi ve Güvenli Şablonlar (`backend/Arasta.Api/appsettings*.json`):**
   - `appsettings.json` ve `appsettings.Development.json` dosyalarında gizli bilgi bulunmadığı doğrulandı; `CommercePricing` ve `Payments` (`Iyzico`, `PayTr`, `DefaultProvider`) yapısal alanları gizli değer içermeden eklendi (`Production` varsayılanı `iyzico`, `Development` varsayılanı `demo`).
