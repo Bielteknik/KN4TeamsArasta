@@ -1,5 +1,7 @@
 using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
+using Arasta.Domain.Commerce;
+using Arasta.Domain.Finance;
 using Arasta.Domain.Identity;
 using Arasta.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +29,17 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<ProductModerationRecord> ProductModerations => Set<ProductModerationRecord>();
     public DbSet<StoreModerationRecord> StoreModerations => Set<StoreModerationRecord>();
 
+    public DbSet<Cart> Carts => Set<Cart>();
+    public DbSet<CartItem> CartItems => Set<CartItem>();
+    public DbSet<CheckoutIdempotencyRecord> CheckoutIdempotencyRecords => Set<CheckoutIdempotencyRecord>();
+    public DbSet<MasterOrder> MasterOrders => Set<MasterOrder>();
+    public DbSet<SubOrder> SubOrders => Set<SubOrder>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<PaymentWebhookEvent> PaymentWebhookEvents => Set<PaymentWebhookEvent>();
+    public DbSet<AfterSalesRequest> AfterSalesRequests => Set<AfterSalesRequest>();
+    public DbSet<FinanceLedgerEntry> FinanceLedgerEntries => Set<FinanceLedgerEntry>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -45,12 +58,14 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public override int SaveChanges()
     {
         EnforceAuditAppendOnly();
+        EnforceFinanceLedgerAppendOnly();
         return base.SaveChanges();
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         EnforceAuditAppendOnly();
+        EnforceFinanceLedgerAppendOnly();
         return base.SaveChangesAsync(cancellationToken);
     }
 
@@ -64,6 +79,19 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
         {
             throw new InvalidOperationException(
                 "AuditLogEntry records are append-only and cannot be modified or deleted.");
+        }
+    }
+
+    private void EnforceFinanceLedgerAppendOnly()
+    {
+        var invalidLedgerMutations = ChangeTracker.Entries<FinanceLedgerEntry>()
+            .Where(e => e.State is EntityState.Modified or EntityState.Deleted)
+            .ToList();
+
+        if (invalidLedgerMutations.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "FinanceLedgerEntry records are append-only and cannot be modified or deleted.");
         }
     }
 }

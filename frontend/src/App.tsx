@@ -7,6 +7,7 @@ import {
   FEATURED_COLLECTIONS,
   PRODUCTS,
 } from './data/mallData';
+import { ArastaApiError, getInMemoryAccessToken } from './services/apiClient';
 import {
   USE_BACKEND_CATALOG,
   fetchCatalogCategories,
@@ -20,6 +21,18 @@ import {
   mapBackendProductToFrontend,
   mapBackendStoreToFrontend,
 } from './services/catalogApi';
+import {
+  BackendCartDto,
+  USE_BACKEND_COMMERCE,
+  addBackendCartItem,
+  clearBackendCart,
+  fetchBackendCart,
+  fetchMyBackendOrders,
+  mapBackendMasterOrderToFrontend,
+  removeBackendCartItem,
+  submitBackendCheckout,
+  updateBackendCartItem,
+} from './services/commerceApi';
 import {
   CRAFT_LEARNING_ITEMS,
   EDITORIAL_STORIES,
@@ -323,6 +336,78 @@ export default function App() {
     }
   }, []);
 
+  const syncCartFromBackendDto = useCallback(
+    (dto: BackendCartDto, knownProducts: Product[]) => {
+      const productById = new Map(knownProducts.map((p) => [p.id, p]));
+      const mapped: CartItem[] = [];
+      for (const grp of dto.vendorGroups) {
+        for (const item of grp.items) {
+          const existingProd = productById.get(item.productId);
+          const fallbackProd: Product = existingProd ?? {
+            id: item.productId,
+            title: item.productTitle,
+            storeId: item.storeId,
+            storeName: grp.storeName,
+            artisanName: grp.storeName,
+            artisanPortrait: '',
+            artisanCity: '',
+            categorySlug: 'kadin-emegi-ve-el-isleri',
+            categoryLabel: '',
+            subCraft: '',
+            craftTags: [],
+            collectionName: '',
+            productionType: 'Hazır ürün',
+            isReadyToShip: item.isEligibleForSale,
+            deliverySpeed: 'fast',
+            deliveryDays: 3,
+            craftPrepTime: '',
+            shippingTime: '3 gün',
+            productionTime: '',
+            material: '',
+            price: item.unitPriceKurus / 100,
+            dimensions: '',
+            edition: 'Standart',
+            personalizationInfo: '',
+            careInfo: '',
+            image: '',
+            description: '',
+            productionNote: '',
+            makerStory: '',
+            stock: item.isEligibleForSale ? Math.max(1, item.quantity) : 0,
+            variants: item.variantName ? [item.variantName] : [],
+            listingStatus: item.isEligibleForSale ? 'Yayında' : 'Tükendi',
+          };
+          mapped.push({
+            id: item.id,
+            product: {
+              ...fallbackProd,
+              price: item.unitPriceKurus / 100,
+            },
+            quantity: item.quantity,
+            customNote: item.customNote ?? undefined,
+          });
+        }
+      }
+      setCart(mapped);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!USE_BACKEND_COMMERCE) return;
+    fetchBackendCart()
+      .then((dto) => syncCartFromBackendDto(dto, products))
+      .catch(() => {
+        // Error surfaced on explicit cart actions; keep empty without silent mock fallback
+      });
+
+    if (getInMemoryAccessToken()) {
+      fetchMyBackendOrders(1, 30)
+        .then((res) => setOrders(res.items.map(mapBackendMasterOrderToFrontend)))
+        .catch(() => {});
+    }
+  }, [products, syncCartFromBackendDto]);
+
   useEffect(() => {
     if (USE_BACKEND_CATALOG) {
       void loadBackendCatalog();
@@ -395,6 +480,7 @@ export default function App() {
 
   // Multi-Vendor Cart, Addresses, Master Orders & Bulk Quotes
   const [cart, setCart] = useState<CartItem[]>(() => {
+    if (USE_BACKEND_COMMERCE) return [];
     const loaded = loadFromStorage<CartItem[]>(
       STORAGE_KEYS.cart,
       createInitialThreeVendorCart
@@ -411,7 +497,9 @@ export default function App() {
     )
   );
   const [orders, setOrders] = useState<MasterOrder[]>(() =>
-    loadFromStorage<MasterOrder[]>(STORAGE_KEYS.orders, () => INITIAL_DEMO_ORDERS)
+    USE_BACKEND_COMMERCE
+      ? []
+      : loadFromStorage<MasterOrder[]>(STORAGE_KEYS.orders, () => INITIAL_DEMO_ORDERS)
   );
   const [bulkQuotes, setBulkQuotes] = useState<BulkQuoteRequest[]>(() =>
     loadFromStorage<BulkQuoteRequest[]>(
@@ -1496,6 +1584,31 @@ export default function App() {
         product.productionType === 'Toplu sipariş' ||
         Boolean(orderDetails?.bulkPackQty);
 
+      if (USE_BACKEND_COMMERCE) {
+        const matchedVariant = product.variantDetails?.find(
+          (v) => v.name === nextColor || v.name === nextSize
+        ) ?? product.variantDetails?.[0];
+
+        void addBackendCartItem({
+          productId: product.id,
+          variantId: matchedVariant?.id ?? null,
+          quantity: Math.max(1, quantityToAdd),
+          customNote,
+        })
+          .then((dto) => {
+            syncCartFromBackendDto(dto, products);
+            showToast(`“${product.title}” sepetinize eklendi.`);
+          })
+          .catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'Ürün sepete eklenemedi.'
+            );
+          });
+        return;
+      }
+
       const initialCheck = clampCartQuantity(product, quantityToAdd);
       if (initialCheck.outOfStock) {
         showToast(`“${product.title}” şu anda stokta tükendi.`);
@@ -1554,11 +1667,31 @@ export default function App() {
         );
       }
     },
-    [showToast]
+    [products, showToast, syncCartFromBackendDto]
   );
 
   const handleUpdateCartQty = useCallback(
     (cartItemId: string, delta: number) => {
+      if (USE_BACKEND_COMMERCE) {
+        const current = cart.find((i) => i.id === cartItemId);
+        if (!current) return;
+        const nextQty = current.quantity + delta;
+        const op =
+          nextQty <= 0
+            ? removeBackendCartItem(cartItemId)
+            : updateBackendCartItem(cartItemId, nextQty, current.customNote);
+        void op
+          .then((dto) => syncCartFromBackendDto(dto, products))
+          .catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'Sepet miktarı güncellenemedi.'
+            );
+          });
+        return;
+      }
+
       let cappedNotice: string | null = null;
       setCart((prev) =>
         prev
@@ -1580,7 +1713,7 @@ export default function App() {
         showToast(cappedNotice);
       }
     },
-    [showToast]
+    [cart, products, showToast, syncCartFromBackendDto]
   );
 
   const handleUpdateCartItem = useCallback(
@@ -1595,9 +1728,24 @@ export default function App() {
     [showToast]
   );
 
-  const handleRemoveCartItem = useCallback((cartItemId: string) => {
-    setCart((prev) => prev.filter((item) => item.id !== cartItemId));
-  }, []);
+  const handleRemoveCartItem = useCallback(
+    (cartItemId: string) => {
+      if (USE_BACKEND_COMMERCE) {
+        void removeBackendCartItem(cartItemId)
+          .then((dto) => syncCartFromBackendDto(dto, products))
+          .catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'Ürün sepetten kaldırılamadı.'
+            );
+          });
+        return;
+      }
+      setCart((prev) => prev.filter((item) => item.id !== cartItemId));
+    },
+    [products, showToast, syncCartFromBackendDto]
+  );
 
   const handleMoveCartItemToFavorites = useCallback(
     (cartItemId: string) => {
@@ -1676,6 +1824,50 @@ export default function App() {
         processedCheckoutOrdersRef.current.has(params.idempotencyKey)
       ) {
         return processedCheckoutOrdersRef.current.get(params.idempotencyKey)!;
+      }
+
+      if (USE_BACKEND_COMMERCE) {
+        const key = params.idempotencyKey || `chk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        void submitBackendCheckout(
+          {
+            shippingAddress: {
+              fullName: params.shippingAddress.fullName,
+              phone: params.shippingAddress.phone,
+              city: params.shippingAddress.city,
+              district: params.shippingAddress.district,
+              addressLine: params.shippingAddress.addressLine,
+            },
+            discountCode: discountCode || null,
+            paymentProvider:
+              params.paymentGateway.adapterId === 'iyzico'
+                ? 'iyzico'
+                : params.paymentGateway.adapterId === 'paytr'
+                  ? 'paytr'
+                  : 'demo',
+          },
+          key
+        )
+          .then((res) => {
+            setCart([]);
+            setDiscountCode('');
+            if (res.threeDsRedirectUrl && typeof window !== 'undefined') {
+              showToast(`Sipariş ${res.orderNumber} oluşturuldu, 3DS doğrulamaya yönlendiriliyorsunuz.`);
+            } else {
+              showToast(`Sipariş ${res.orderNumber} oluşturuldu.`);
+            }
+            if (getInMemoryAccessToken()) {
+              void fetchMyBackendOrders(1, 30).then((list) =>
+                setOrders(list.items.map(mapBackendMasterOrderToFrontend))
+              );
+            }
+          })
+          .catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'Checkout işlemi başarısız oldu.'
+            );
+          });
       }
 
       const pricing = calculateCartPricing(cart, discountCode);

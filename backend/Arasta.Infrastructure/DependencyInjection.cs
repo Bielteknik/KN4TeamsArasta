@@ -1,9 +1,13 @@
 using Arasta.Application.Audit;
 using Arasta.Application.Auth;
+using Arasta.Application.Payments;
 using Arasta.Application.Storage;
 using Arasta.Infrastructure.Audit;
 using Arasta.Infrastructure.Auth;
+using Arasta.Infrastructure.Commerce;
+using Arasta.Infrastructure.Finance;
 using Arasta.Infrastructure.Identity;
+using Arasta.Infrastructure.Payments;
 using Arasta.Infrastructure.Persistence;
 using Arasta.Infrastructure.Storage;
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +24,8 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<CommercePricingOptions>(configuration.GetSection(CommercePricingOptions.SectionName));
+        services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
 
         services.AddDbContext<ArastaDbContext>((sp, options) =>
         {
@@ -58,6 +64,12 @@ public static class DependencyInjection
         services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
         services.AddSingleton<IObjectStorageService, UnconfiguredObjectStorageService>();
         services.AddScoped<IAuditLogService, EfAuditLogService>();
+        services.AddScoped<CartPricingLoader>();
+        services.AddScoped<FinanceLedgerService>();
+
+        services.AddScoped<IPaymentProviderAdapter, DemoPaymentProviderAdapter>();
+        services.AddScoped<IPaymentProviderAdapter, IyzicoPaymentProviderAdapter>();
+        services.AddScoped<IPaymentProviderAdapter, PayTrPaymentProviderAdapter>();
 
         return services;
     }

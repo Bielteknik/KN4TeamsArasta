@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Arasta.Domain\Arasta.Domain.csproj" />
     <ProjectReference Include="..\Arasta.Application\Arasta.Application.csproj" />
+    <ProjectReference Include="..\Arasta.Infrastructure\Arasta.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

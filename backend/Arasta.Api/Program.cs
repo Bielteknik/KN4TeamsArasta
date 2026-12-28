@@ -102,7 +102,7 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(allowedOrigins)
               .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-              .WithHeaders("Authorization", "Content-Type", "X-Correlation-Id", "X-Requested-With", "Idempotency-Key", "If-Match")
+              .WithHeaders("Authorization", "Content-Type", "X-Correlation-Id", "X-Requested-With", "Idempotency-Key", "If-Match", "X-Cart-Guest-Token")
               .WithExposedHeaders("X-Correlation-Id")
               .AllowCredentials();
     });

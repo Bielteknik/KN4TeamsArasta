@@ -4,6 +4,28 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3: Çok Satıcılı Sepet, Checkout, Ödeme Adaptörleri, Sipariş & Finans Defteri (Kapsamlı Çekirdek Tamamlandı)
+- **Domain & Kuruş Finans Motoru (`Arasta.Domain/Commerce/`, `Arasta.Domain/Finance/`):**
+  - `Cart`, `CartItem`, `CheckoutIdempotencyRecord`, `MasterOrder`, `SubOrder`, `OrderItem`, `PaymentTransaction`, `PaymentWebhookEvent`, `AfterSalesRequest`, `FinanceLedgerEntry`.
+  - `CartPricingCalculator`: `Int128` tabanlı saf tam sayı kuruş `AllocateProportionalKurus` (Hamilton yöntemi, 0 kuruş sapma), mağaza bazlı kargo eşiği, yapılandırılabilir kuponlar (`CommercePricingOptions`) ve komisyon snapshot'ı (`CommissionRateBps`, `CommissionKurus`, `VendorNetKurus`).
+  - `OrderStateMachine`: `MasterPaymentStatus` ve `SubOrderStatus` ayrımı; `Customer`, `Vendor`, `Admin` ve `System` aktör bazlı geçiş kuralları ve `xmin` optimistic concurrency.
+- **Veritabanı & Migration:**
+  - `20261228153234_AddCommerceAndPayments` migration'ı üretildi (`commerce_*` tabloları, check constraint'ler, unique index'ler ve `trg_finance_ledger_append_only` append-only trigger'ı).
+- **Ödeme Adaptörleri & Finans Defteri (`Arasta.Infrastructure/Payments/`, `Finance/`):**
+  - `IPaymentProviderAdapter`: `DemoPaymentProviderAdapter` (yalnızca `Development`/`Testing`, `Production` ortamında engelli), `IyzicoPaymentProviderAdapter` (`X-Iyz-Signature-V3` doğrulama + yapılandırma kontrolü), `PayTrPaymentProviderAdapter` (`merchant_oid + merchant_salt + status + total_amount` HMAC-SHA256 doğrulama + yapılandırma kontrolü).
+  - `FinanceLedgerService`: `OrderPayment`, `PlatformCommission`, `VendorPayable`, `Refund`, `CommissionReversal` kayıtları (`ReferenceKey` UNIQUE ile çift kayıt koruması).
+- **API Uçları (`Arasta.Api/Controllers/`):**
+  - `CartController` (`/api/v1/cart*`, misafir token hash + `/merge`), `CheckoutController` (`POST /api/v1/checkout`, zorunlu `Idempotency-Key`, stok rezervasyonu ve başarısız 3DS telafisi), `OrdersController` (müşteri, üretici, admin sipariş & `/api/v1/admin/finance/ledger`), `PaymentsController` (callback + imzalı `/api/v1/webhooks/payments/{provider}` replay & tutar uyuşmazlığı koruması), `AfterSalesController` (iptal/iade talebi, üretici incelemesi, admin iade yürütme).
+- **Frontend Entegrasyonu (`frontend/src/services/commerceApi.ts`, `App.tsx`, `.env.example`):**
+  - Merkezi `apiClient.ts` üzerinden `NEXT_PUBLIC_USE_BACKEND_COMMERCE=true|false` bayrağı eklendi; demo mod (`false`) korundu, gerçek modda (`true`) sepet/checkout/sipariş akışları backend'e bağlandı.
+- **Doğrulama:**
+  - `dotnet build backend/Arasta.slnx`: **0 hata**
+  - `Arasta.UnitTests`: **13/13 geçti** (5 RBAC/Audit + 8 Commerce/Pricing/StateMachine/Payment)
+  - `frontend` (`tsc --noEmit` + `next build`): **hatasız geçti**
+  - `Arasta.IntegrationTests` (yeni `CommerceRealIntegrationTests` dahil): `ARASTA_TEST_CONNECTION_STRING` ortam değişkeni tanımlı olmadığı ve `iyzico`/`PayTR` sandbox kimlik bilgileri sağlanmadığı için canlı DB / canlı sandbox E2E testleri bu oturumda **koşturulamadı** (bekleyen doğrulama).
+
+---
+
 ## 27 Aralık 2026 — PHASE 09.2 Kapanış, Frontend Katalog Entegrasyonu ve PHASE 09.3 Hazırlığı (Tamamlandı)
 - **Commit:** `2a90b5565ba8b0506f04d3b2230d10b05e93830d` (`feat(catalog): close PHASE 09.2 with frontend catalog integration and 09.3 prep`)
 - **1. Backend Durum Doğrulaması ve Güvenlik Denetimi:**
