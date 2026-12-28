@@ -23,14 +23,21 @@ import {
 } from './services/catalogApi';
 import {
   BackendCartDto,
+  TR_STATUS_TO_BACKEND,
   USE_BACKEND_COMMERCE,
   addBackendCartItem,
   clearBackendCart,
+  createBackendAfterSalesRequest,
+  fetchAdminBackendOrders,
+  fetchAdminFinanceLedger,
   fetchBackendCart,
   fetchMyBackendOrders,
+  fetchVendorBackendOrders,
   mapBackendMasterOrderToFrontend,
   removeBackendCartItem,
   submitBackendCheckout,
+  transitionAdminBackendOrder,
+  transitionVendorBackendOrder,
   updateBackendCartItem,
 } from './services/commerceApi';
 import {
@@ -1091,6 +1098,60 @@ export default function App() {
     []
   );
 
+  useEffect(() => {
+    if (!USE_BACKEND_COMMERCE || !getInMemoryAccessToken()) return;
+    if (route.page === 'admin') {
+      fetchAdminBackendOrders(1, 50)
+        .then((res) => setOrders(res.items.map(mapBackendMasterOrderToFrontend)))
+        .catch((err) => {
+          showToast(
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'Yönetici sipariş listesi API’den alınamadı.'
+          );
+        });
+      void fetchAdminFinanceLedger(1, 50).catch(() => {});
+    } else if (route.page === 'vendor-panel') {
+      fetchVendorBackendOrders(1, 50)
+        .then((res) => {
+          if (res.items.length === 0) return;
+          setOrders((prev) => {
+            const byId = new Map(prev.map((o) => [o.id, o]));
+            for (const sub of res.items) {
+              if (!byId.has(sub.masterOrderId)) {
+                byId.set(
+                  sub.masterOrderId,
+                  mapBackendMasterOrderToFrontend({
+                    id: sub.masterOrderId,
+                    orderNumber: sub.subOrderNumber.split('-S')[0] ?? sub.subOrderNumber,
+                    customerUserId: '',
+                    paymentStatus: 'Paid',
+                    paymentProvider: 'backend',
+                    currency: 'TRY',
+                    subtotalKurus: sub.subtotalKurus,
+                    shippingTotalKurus: sub.shippingKurus,
+                    discountTotalKurus: sub.discountKurus,
+                    grandTotalKurus: sub.subtotalKurus + sub.shippingKurus - sub.discountKurus,
+                    shippingAddressJson: '{}',
+                    createdAtUtc: sub.createdAtUtc,
+                    subOrders: [sub],
+                  })
+                );
+              }
+            }
+            return Array.from(byId.values());
+          });
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'Üretici siparişleri API’den alınamadı.'
+          );
+        });
+    }
+  }, [route.page, showToast]);
+
   const navigateToSection = useCallback(
     (sectionId: string) => {
       if (sectionId === 'catalog') {
@@ -1533,11 +1594,37 @@ export default function App() {
     [showToast]
   );
 
-  const handleUpdateCustomerOrder = useCallback((updatedOrder: MasterOrder) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
-    );
-  }, []);
+  const handleUpdateCustomerOrder = useCallback(
+    (updatedOrder: MasterOrder) => {
+      if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
+        const previous = orders.find((o) => o.id === updatedOrder.id);
+        for (const nextSub of updatedOrder.subOrders) {
+          const prevSub = previous?.subOrders.find((s) => s.id === nextSub.id);
+          if (
+            prevSub &&
+            (prevSub.status !== nextSub.status ||
+              prevSub.trackingCode !== nextSub.trackingCode)
+          ) {
+            void transitionVendorBackendOrder(nextSub.id, {
+              targetStatus: TR_STATUS_TO_BACKEND[nextSub.status] ?? 'Preparing',
+              trackingCode: nextSub.trackingCode,
+              carrierName: nextSub.carrierName,
+            }).catch((err) => {
+              showToast(
+                err instanceof ArastaApiError
+                  ? err.problem.detail
+                  : 'Sipariş durumu API’de güncellenemedi.'
+              );
+            });
+          }
+        }
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+      );
+    },
+    [orders, showToast]
+  );
 
   const handleUpdateCustomerBulkQuote = useCallback(
     (quoteId: string, patch: Partial<BulkQuoteRequest>) => {
@@ -1955,6 +2042,22 @@ export default function App() {
       reason: string,
       explanation: string
     ) => {
+      if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
+        for (const subId of subOrderIds) {
+          void createBackendAfterSalesRequest(masterOrderId, {
+            subOrderId: subId,
+            type: 'Cancel',
+            reason: `${reason}${explanation ? ` - ${explanation}` : ''}`,
+            requestedQuantity: 1,
+          }).catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'İptal talebi API’ye iletilemedi.'
+            );
+          });
+        }
+      }
       setOrders((prev) =>
         prev.map((ord) =>
           ord.id === masterOrderId
@@ -1983,6 +2086,23 @@ export default function App() {
       explanation: string;
       attachments: AfterSalesAttachment[];
     }) => {
+      if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
+        for (const sel of params.selections) {
+          void createBackendAfterSalesRequest(params.masterOrderId, {
+            subOrderId: params.subOrderId,
+            orderItemId: sel.orderItemId,
+            type: 'Return',
+            reason: `${params.reason}${params.explanation ? ` - ${params.explanation}` : ''}`,
+            requestedQuantity: sel.quantity,
+          }).catch((err) => {
+            showToast(
+              err instanceof ArastaApiError
+                ? err.problem.detail
+                : 'İade talebi API’ye iletilemedi.'
+            );
+          });
+        }
+      }
       setOrders((prev) =>
         prev.map((ord) =>
           ord.id === params.masterOrderId
@@ -2442,6 +2562,18 @@ export default function App() {
       if (!targetOrder) {
         showToast('Sipariş kaydı bulunamadı.');
         return;
+      }
+      if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
+        void transitionAdminBackendOrder(subOrderId, {
+          targetStatus: TR_STATUS_TO_BACKEND[nextStatus] ?? 'Preparing',
+          reason: note,
+        }).catch((err) => {
+          showToast(
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'Yönetici durum geçişi API’de reddedildi.'
+          );
+        });
       }
       try {
         const res = executeAdminOrderStatusMutation({

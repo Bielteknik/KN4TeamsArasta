@@ -60,6 +60,7 @@ public sealed class PayTrPaymentProviderAdapter(IOptions<PaymentsOptions> option
 
     /// <summary>
     /// PayTR webhook hash: Base64(HMAC-SHA256(merchant_oid + merchant_salt + status + total_amount, merchant_key)).
+    /// Supports official application/x-www-form-urlencoded POST body and JSON payloads.
     /// </summary>
     public bool VerifyWebhookSignature(IReadOnlyDictionary<string, string> headers, string rawBody)
     {
@@ -67,12 +68,11 @@ public sealed class PayTrPaymentProviderAdapter(IOptions<PaymentsOptions> option
 
         try
         {
-            using var doc = JsonDocument.Parse(rawBody);
-            var root = doc.RootElement;
-            var merchantOid = root.TryGetProperty("merchant_oid", out var oidEl) ? oidEl.GetString() ?? "" : "";
-            var status = root.TryGetProperty("status", out var stEl) ? stEl.GetString() ?? "" : "";
-            var totalAmount = root.TryGetProperty("total_amount", out var amtEl) ? amtEl.ToString() : "";
-            var hash = root.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? "" : "";
+            var fields = ParseFields(rawBody);
+            var merchantOid = fields.GetValueOrDefault("merchant_oid", "");
+            var status = fields.GetValueOrDefault("status", "");
+            var totalAmount = fields.GetValueOrDefault("total_amount", "");
+            var hash = fields.GetValueOrDefault("hash", "");
             if (string.IsNullOrWhiteSpace(hash) && headers.TryGetValue("X-PayTR-Hash", out var hdrHash))
                 hash = hdrHash;
 
@@ -97,11 +97,11 @@ public sealed class PayTrPaymentProviderAdapter(IOptions<PaymentsOptions> option
     {
         try
         {
-            using var doc = JsonDocument.Parse(rawBody);
-            var root = doc.RootElement;
-            var merchantOid = root.TryGetProperty("merchant_oid", out var oidEl) ? oidEl.GetString() ?? "" : "";
-            var status = root.TryGetProperty("status", out var stEl) ? stEl.GetString() ?? "" : "";
-            var totalAmount = root.TryGetProperty("total_amount", out var amtEl) ? amtEl.GetInt64() : 0L;
+            var fields = ParseFields(rawBody);
+            var merchantOid = fields.GetValueOrDefault("merchant_oid", "");
+            var status = fields.GetValueOrDefault("status", "");
+            var totalAmountStr = fields.GetValueOrDefault("total_amount", "0");
+            long.TryParse(totalAmountStr, out var totalAmount);
 
             if (!Guid.TryParse(merchantOid, out var masterOrderId))
             {
@@ -117,6 +117,34 @@ public sealed class PayTrPaymentProviderAdapter(IOptions<PaymentsOptions> option
         {
             return new PaymentWebhookEventResult(false, ProviderName, string.Empty, string.Empty, null, null, 0, false, ex.Message);
         }
+    }
+
+    private static Dictionary<string, string> ParseFields(string rawBody)
+    {
+        var trimmed = rawBody.TrimStart();
+        if (trimmed.StartsWith('{'))
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using var doc = JsonDocument.Parse(rawBody);
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                dict[prop.Name] = prop.Value.ValueKind == JsonValueKind.String
+                    ? prop.Value.GetString() ?? ""
+                    : prop.Value.ToString();
+            }
+            return dict;
+        }
+
+        var formDict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in rawBody.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = pair.IndexOf('=');
+            if (idx <= 0) continue;
+            var key = Uri.UnescapeDataString(pair[..idx].Replace('+', ' '));
+            var val = Uri.UnescapeDataString(pair[(idx + 1)..].Replace('+', ' '));
+            formDict[key] = val;
+        }
+        return formDict;
     }
 
     public Task<PaymentRefundResult> RefundAsync(

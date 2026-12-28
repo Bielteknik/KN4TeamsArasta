@@ -131,6 +131,8 @@ public sealed class PaymentsController(
 
         if (alreadyProcessed)
         {
+            if (string.Equals(adapter.ProviderName, "paytr", StringComparison.OrdinalIgnoreCase))
+                return Content("OK", "text/plain");
             return Ok(new { accepted = true, deduplicated = true, externalEventId = parsed.ExternalEventId });
         }
 
@@ -205,6 +207,9 @@ public sealed class PaymentsController(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+
+        if (string.Equals(adapter.ProviderName, "paytr", StringComparison.OrdinalIgnoreCase))
+            return Content("OK", "text/plain");
 
         return Ok(new { accepted = true, deduplicated = false, orderId = order.Id, paymentStatus = order.PaymentStatus.ToString() });
     }

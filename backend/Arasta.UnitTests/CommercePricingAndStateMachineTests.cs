@@ -144,6 +144,41 @@ public sealed class CommercePricingAndStateMachineTests
 
         var tamperedBody = $"{{\"merchant_oid\":\"{oid}\",\"status\":\"success\",\"total_amount\":99999,\"hash\":\"{validHash}\"}}";
         Assert.False(adapter.VerifyWebhookSignature(new Dictionary<string, string>(), tamperedBody));
+
+        // Official PayTR application/x-www-form-urlencoded format
+        var formBody = $"merchant_oid={oid}&status=success&total_amount=15000&hash={Uri.EscapeDataString(validHash)}";
+        Assert.True(adapter.VerifyWebhookSignature(new Dictionary<string, string>(), formBody));
+        var parsedForm = adapter.ParseWebhookEvent(formBody);
+        Assert.True(parsedForm.IsValid);
+        Assert.True(parsedForm.IsPaymentSucceeded);
+        Assert.Equal(15000, parsedForm.PaidAmountKurus);
+    }
+
+    [Fact]
+    public async Task IyzicoAdapter_ValidatesOfficialV3Signature_AndRefusesUnconfiguredCalls()
+    {
+        var unconfigured = new IyzicoPaymentProviderAdapter(Options.Create(new PaymentsOptions()));
+        var initFail = await unconfigured.Initiate3dsPaymentAsync(new Arasta.Application.Payments.PaymentInitiationRequest(
+            Guid.NewGuid(), "ARS-1", 10_000, "TRY", Guid.NewGuid(), "a@b.com", "http://localhost/cb", "corr-1"));
+        Assert.False(initFail.Succeeded);
+        var verifyFail = await unconfigured.RetrievePaymentResultAsync("pay-1", Guid.NewGuid());
+        Assert.False(verifyFail.Succeeded);
+
+        var secret = "iyz_test_secret_key";
+        var configured = new IyzicoPaymentProviderAdapter(Options.Create(new PaymentsOptions
+        {
+            Iyzico = new IyzicoOptions { ApiKey = "api", SecretKey = secret, WebhookSecret = secret }
+        }));
+
+        var convId = Guid.NewGuid().ToString();
+        var payload = $"{secret}PAYMENT_API.SUCCESSpay_123{convId}SUCCESS";
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var validSig = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+
+        var body = $"{{\"iyziReferenceCode\":\"ref-1\",\"iyziEventType\":\"PAYMENT_API.SUCCESS\",\"paymentId\":\"pay_123\",\"paymentConversationId\":\"{convId}\",\"status\":\"SUCCESS\",\"paidPriceKurus\":25000}}";
+        var headers = new Dictionary<string, string> { ["X-Iyz-Signature-V3"] = validSig };
+        Assert.True(configured.VerifyWebhookSignature(headers, body));
+        Assert.False(configured.VerifyWebhookSignature(new Dictionary<string, string> { ["X-Iyz-Signature-V3"] = "bad_sig" }, body));
     }
 
     private sealed class StubHostEnvironment : IHostEnvironment

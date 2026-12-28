@@ -75,8 +75,9 @@ public sealed class IyzicoPaymentProviderAdapter(IOptions<PaymentsOptions> optio
             var root = doc.RootElement;
             var eventType = root.TryGetProperty("iyziEventType", out var et) ? et.GetString() ?? "" : "";
             var paymentId = root.TryGetProperty("paymentId", out var pid) ? pid.GetString() ?? "" : "";
+            var conversationId = root.TryGetProperty("paymentConversationId", out var cid) ? cid.GetString() ?? "" : "";
             var status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "" : "";
-            var payload = $"{secret}{eventType}{paymentId}{status}";
+            var payload = $"{secret}{eventType}{paymentId}{conversationId}{status}";
 
             using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
             var computed = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();

@@ -4,6 +4,22 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 28 Aralık 2026 — PHASE 09.3.1: Ödeme Sözleşmesi Düzeltmeleri, Panel Entegrasyonları ve Doğrulama Raporu
+- **Ödeme Adaptörü Sözleşme Düzeltmeleri (Resmî Dokümantasyon Karşılaştırması Sonucu):**
+  - `IyzicoPaymentProviderAdapter`: `X-Iyz-Signature-V3` doğrulama payload'una eksik olan `paymentConversationId` alanı eklendi (`secretKey + iyziEventType + paymentId + paymentConversationId + status`, lowercase hex HMAC-SHA256).
+  - `PayTrPaymentProviderAdapter` & `PaymentsController`: Resmî PayTR `application/x-www-form-urlencoded` callback formatı desteği eklendi; başarılı PayTR webhook yanıtında düz metin `"OK"` (`text/plain`) dönülmesi sağlandı.
+- **Üretici & Yönetim Paneli API Bağlantıları (`frontend/src/services/commerceApi.ts`, `App.tsx`):**
+  - `VendorDashboardPage` için `fetchVendorBackendOrders` ve `transitionVendorBackendOrder` (durum geçişi + kargo takip kodu) bağlantıları eklendi.
+  - `PlatformAdminCenter` için `fetchAdminBackendOrders`, `transitionAdminBackendOrder`, `fetchAdminFinanceLedger` ve müşteri iptal/iade aksiyonlarında `createBackendAfterSalesRequest` entegrasyonu tamamlandı.
+- **Doğrulama Sonuçları:**
+  - `dotnet build backend/Arasta.slnx --no-restore`: **0 hata**
+  - `Arasta.UnitTests`: **14/14 geçti** (5 RBAC/Audit + 9 Commerce/Pricing/StateMachine/iyzico/PayTR/Demo)
+  - `frontend` (`tsc --noEmit` + `next build`): **hatasız geçti**
+  - `Arasta.IntegrationTests`: **0/11 başarısız** — `ARASTA_TEST_CONNECTION_STRING` ve `ARASTA_DESIGNTIME_CONNECTION_STRING` ortam değişkenleri tanımlı olmadığı için `20261228153234_AddCommerceAndPayments` migration'ı ve gerçek PostgreSQL entegrasyon testleri (`PostgresRealIntegrationTests`, `CatalogRealIntegrationTests`, `CommerceRealIntegrationTests`) bu ortamda **çalıştırılamadı**.
+  - `iyzico` & `PayTR` canlı sandbox E2E ve tarayıcı E2E: Sandbox API anahtarları ve canlı DB bağlantısı bulunmadığı için **bekleyen doğrulama** olarak işaretlendi.
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3: Çok Satıcılı Sepet, Checkout, Ödeme Adaptörleri, Sipariş & Finans Defteri (Kapsamlı Çekirdek Tamamlandı)
 - **Domain & Kuruş Finans Motoru (`Arasta.Domain/Commerce/`, `Arasta.Domain/Finance/`):**
   - `Cart`, `CartItem`, `CheckoutIdempotencyRecord`, `MasterOrder`, `SubOrder`, `OrderItem`, `PaymentTransaction`, `PaymentWebhookEvent`, `AfterSalesRequest`, `FinanceLedgerEntry`.

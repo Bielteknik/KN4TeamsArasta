@@ -388,6 +388,51 @@ export function reviewAdminAfterSales(
   );
 }
 
+export interface BackendFinanceLedgerEntryDto {
+  id: string;
+  masterOrderId: string;
+  subOrderId?: string | null;
+  storeId?: string | null;
+  transactionType: string;
+  direction: string;
+  amountKurus: number;
+  currency: string;
+  referenceKey: string;
+  correlationId: string;
+  description: string;
+  occurredAtUtc: string;
+}
+
+export function fetchAdminFinanceLedger(
+  page = 1,
+  pageSize = 50,
+  masterOrderId?: string
+): Promise<PagedBackendResult<BackendFinanceLedgerEntryDto>> {
+  const qs = masterOrderId ? `&masterOrderId=${encodeURIComponent(masterOrderId)}` : '';
+  return apiGet<PagedBackendResult<BackendFinanceLedgerEntryDto>>(
+    `/admin/finance/ledger?page=${page}&pageSize=${pageSize}${qs}`
+  );
+}
+
+export const TR_STATUS_TO_BACKEND: Record<OrderStatus, string> = {
+  'Ödeme bekleniyor': 'PendingPayment',
+  'Ödeme doğrulandı': 'Paid',
+  'Sipariş alındı': 'Paid',
+  'Üretici onayı bekleniyor': 'Paid',
+  'Sipariş onaylandı': 'Preparing',
+  'Üretim bekliyor': 'Preparing',
+  'Üretimde': 'Preparing',
+  'Hazırlandı': 'ReadyToShip',
+  'Kargoya verildi': 'Shipped',
+  'Dağıtımda': 'Shipped',
+  'Teslim edildi': 'Delivered',
+  'İptal talebi oluşturuldu': 'Cancelled',
+  'İptal edildi': 'Cancelled',
+  'İade talebi oluşturuldu': 'ReturnRequested',
+  'İade sürecinde': 'Returned',
+  'İade tamamlandı': 'Refunded',
+};
+
 const BACKEND_STATUS_TO_TR: Record<string, OrderStatus> = {
   PendingPayment: 'Ödeme bekleniyor',
   Paid: 'Ödeme doğrulandı',
