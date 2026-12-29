@@ -4,6 +4,16 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 29 Aralık 2026 — PHASE 09.4.3: Finans, Üretici Hakedişleri ve Mutabakat Altyapısı Tamamlandı
+
+- **Finans Domain & Hesaplama:** `PayoutPeriod`, `VendorPayout`, `VendorPayoutItem`, `FinanceReconciliation`, `VendorPayoutTransitions` ve tam sayı kuruş tabanlı `PayoutCalculator` (`Arasta.Domain/Finance`) eklendi. Yalnızca teslim edilmiş alt siparişler dahil edilip snapshot komisyon ve kısmi iade/komisyon ters kayıtları düşüldü.
+- **PostgreSQL Migration:** `20261229195700_AddFinancePayoutsAndReconciliation` migration'ı (`finance_payout_periods`, `finance_vendor_payouts`, `finance_vendor_payout_items`, `finance_reconciliations`) `ejdercom_arastaDB` üzerine uygulandı; `FinanceLedgerEntryId` unique indeksi ile mükerrer hakediş claim'i DB seviyesinde engellendi. Mevcut append-only `finance_ledger_transactions` korundu.
+- **API & RBAC:** `/api/v1/admin/finance/*` (overview, payout-periods, payouts, calculate, submit, idempotent approve & mark-paid, reconciliations) ve üreticiye izole `/api/v1/vendor/finance/*` uçları eklendi. *(Gerçek banka transferi/ekstre entegrasyonu bekleyen iş olarak bırakıldı; `mark-paid` operatör referansı gerektirir.)*
+- **Testler:** `Arasta.UnitTests` **25/25**, gerçek PostgreSQL üzerinde `Arasta.IntegrationTests` **17/17** başarılı geçti.
+- **Rapor:** [ARASTA_PHASE_09_4_3_FINANCE_PAYOUT_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_4_3_FINANCE_PAYOUT_REPORT.md)
+
+---
+
 ## 29 Aralık 2026 — PHASE 09.4.2: Merkezi Medya ve Dosya Yönetim Altyapısı Tamamlandı
 
 - **Medya Domain & Güvenlik:** `MediaFolder`, `MediaAsset`, `MediaVariant`, `MediaUsage` ve `MediaUploadSession` modelleri (`Arasta.Domain/Media`), 10 MB sınırı, MIME/uzantı/magic-byte doğrulaması, path-traversal koruması ve SVG engeli (`MediaSecurityValidator`) eklendi. `ProductImage.MediaAssetId` ilişkisi mevcut görselleri koruyarak eklendi.

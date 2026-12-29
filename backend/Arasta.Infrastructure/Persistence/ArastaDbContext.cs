@@ -54,6 +54,11 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<MediaUsage> MediaUsages => Set<MediaUsage>();
     public DbSet<MediaUploadSession> MediaUploadSessions => Set<MediaUploadSession>();
 
+    public DbSet<PayoutPeriod> PayoutPeriods => Set<PayoutPeriod>();
+    public DbSet<VendorPayout> VendorPayouts => Set<VendorPayout>();
+    public DbSet<VendorPayoutItem> VendorPayoutItems => Set<VendorPayoutItem>();
+    public DbSet<FinanceReconciliation> FinanceReconciliations => Set<FinanceReconciliation>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

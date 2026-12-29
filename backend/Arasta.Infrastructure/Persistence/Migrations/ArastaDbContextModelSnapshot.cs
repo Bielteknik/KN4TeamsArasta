@@ -1815,6 +1815,235 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Arasta.Domain.Finance.FinanceReconciliation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ActualAmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("DifferenceAmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ExpectedAmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FindingsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("PeriodId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReconciliationCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PeriodId");
+
+                    b.HasIndex("ReconciliationCode")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("finance_reconciliations", (string)null);
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.PayoutPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EndDateUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PeriodCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("StartDateUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PeriodCode")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "StartDateUtc");
+
+                    b.ToTable("finance_payout_periods", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_finance_payout_period_dates", "\"EndDateUtc\" >= \"StartDateUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.VendorPayout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AdjustmentAmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CalculatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CommissionKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("GrossSalesKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NetPayableKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OperatorNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaidBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("PayoutPeriodId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("RefundAmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayoutPeriodId");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.HasIndex("VendorId", "PayoutPeriodId")
+                        .IsUnique();
+
+                    b.ToTable("finance_vendor_payouts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_finance_vendor_payout_amounts_non_negative", "\"GrossSalesKurus\" >= 0 AND \"CommissionKurus\" >= 0 AND \"RefundAmountKurus\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.VendorPayoutItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountKurus")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("FinanceLedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VendorPayoutId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinanceLedgerEntryId")
+                        .IsUnique();
+
+                    b.HasIndex("SubOrderId");
+
+                    b.HasIndex("VendorPayoutId", "SubOrderId");
+
+                    b.ToTable("finance_vendor_payout_items", (string)null);
+                });
+
             modelBuilder.Entity("Arasta.Domain.Identity.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2659,6 +2888,56 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                     b.Navigation("MasterOrder");
                 });
 
+            modelBuilder.Entity("Arasta.Domain.Finance.FinanceReconciliation", b =>
+                {
+                    b.HasOne("Arasta.Domain.Finance.PayoutPeriod", "Period")
+                        .WithMany("Reconciliations")
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Period");
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.VendorPayout", b =>
+                {
+                    b.HasOne("Arasta.Domain.Finance.PayoutPeriod", "PayoutPeriod")
+                        .WithMany("Payouts")
+                        .HasForeignKey("PayoutPeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Arasta.Domain.Catalog.Vendor", null)
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PayoutPeriod");
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.VendorPayoutItem", b =>
+                {
+                    b.HasOne("Arasta.Domain.Finance.FinanceLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("FinanceLedgerEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Arasta.Domain.Commerce.SubOrder", null)
+                        .WithMany()
+                        .HasForeignKey("SubOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Arasta.Domain.Finance.VendorPayout", "VendorPayout")
+                        .WithMany("Items")
+                        .HasForeignKey("VendorPayoutId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("VendorPayout");
+                });
+
             modelBuilder.Entity("Arasta.Domain.Identity.RefreshToken", b =>
                 {
                     b.HasOne("Arasta.Infrastructure.Identity.ApplicationUser", null)
@@ -2845,6 +3124,18 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("AfterSalesRequests");
 
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.PayoutPeriod", b =>
+                {
+                    b.Navigation("Payouts");
+
+                    b.Navigation("Reconciliations");
+                });
+
+            modelBuilder.Entity("Arasta.Domain.Finance.VendorPayout", b =>
+                {
                     b.Navigation("Items");
                 });
 
