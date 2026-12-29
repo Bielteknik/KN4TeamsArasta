@@ -3207,6 +3207,7 @@ export default function App() {
         onOpenOrders={() => handleOpenOrdersPage('orders')}
         onOpenAccount={(tab = 'ozet') => handleOpenAccount(tab)}
         onOpenVendorPanel={() => handleOpenVendorPanel()}
+        onOpenAuthModal={() => setAccountStudioOpen(true)}
         onOpenStoriesHub={() => handleOpenStoriesHub()}
         onOpenLearningHub={() => handleOpenLearningHub()}
         onSelectCategory={handleOpenCategoryListing}
