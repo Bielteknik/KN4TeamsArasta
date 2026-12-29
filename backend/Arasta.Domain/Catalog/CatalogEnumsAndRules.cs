@@ -65,7 +65,10 @@ public static class SlugHelper
     public static string Normalize(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return string.Empty;
-        var lowered = input.Trim().ToLowerInvariant()
+        var lowered = input.Trim()
+            .Replace('İ', 'i')
+            .Replace('I', 'i')
+            .ToLowerInvariant()
             .Replace('ğ', 'g')
             .Replace('ü', 'u')
             .Replace('ş', 's')
@@ -74,7 +77,7 @@ public static class SlugHelper
             .Replace('ç', 'c');
 
         var chars = lowered
-            .Select(c => char.IsLetterOrDigit(c) ? c : '-')
+            .Select(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') ? c : '-')
             .ToArray();
 
         var collapsed = string.Join('-',

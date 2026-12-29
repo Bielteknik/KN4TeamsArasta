@@ -4,6 +4,7 @@ using Arasta.Application.Payments;
 using Arasta.Application.Storage;
 using Arasta.Infrastructure.Audit;
 using Arasta.Infrastructure.Auth;
+using Arasta.Infrastructure.Cms;
 using Arasta.Infrastructure.Commerce;
 using Arasta.Infrastructure.Finance;
 using Arasta.Infrastructure.Identity;
@@ -66,6 +67,8 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogService, EfAuditLogService>();
         services.AddScoped<CartPricingLoader>();
         services.AddScoped<FinanceLedgerService>();
+        services.AddScoped<CmsScheduledPublisher>();
+        services.AddHostedService<CmsScheduledPublishingWorker>();
 
         services.AddScoped<IPaymentProviderAdapter, DemoPaymentProviderAdapter>();
         services.AddScoped<IPaymentProviderAdapter, IyzicoPaymentProviderAdapter>();

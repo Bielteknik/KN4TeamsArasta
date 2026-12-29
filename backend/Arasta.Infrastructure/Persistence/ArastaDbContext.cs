@@ -1,5 +1,6 @@
 using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
+using Arasta.Domain.Cms;
 using Arasta.Domain.Commerce;
 using Arasta.Domain.Finance;
 using Arasta.Domain.Identity;
@@ -39,6 +40,12 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<PaymentWebhookEvent> PaymentWebhookEvents => Set<PaymentWebhookEvent>();
     public DbSet<AfterSalesRequest> AfterSalesRequests => Set<AfterSalesRequest>();
     public DbSet<FinanceLedgerEntry> FinanceLedgerEntries => Set<FinanceLedgerEntry>();
+
+    public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+    public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
+    public DbSet<ContentPublication> ContentPublications => Set<ContentPublication>();
+    public DbSet<ContentPage> ContentPages => Set<ContentPage>();
+    public DbSet<ContentSection> ContentSections => Set<ContentSection>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

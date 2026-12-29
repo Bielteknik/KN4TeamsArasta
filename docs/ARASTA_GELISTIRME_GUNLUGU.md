@@ -4,6 +4,17 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 29 Aralık 2026 — PHASE 09.4.1: CMS Backend ve İçerik Yönetim Altyapısı Tamamlandı
+
+- **Domain & Doğrulama:** `ContentItem`, `ContentRevision`, `ContentPublication`, `ContentPage` ve `ContentSection` domain modelleri (`Arasta.Domain/Cms`), 8 içerik türü (`CmsContentType`), 7 durumlu geçiş makinesi (`CmsContentTransitions`), taslak/yayın sürüm izolasyonu (`PublishedRevisionId`) ve JSON/XSS doğrulaması (`CmsContentValidator`) oluşturuldu. `SlugHelper.Normalize` için `'İ'`/`'I'` Türkçe büyük harf normalizasyonu düzeltildi.
+- **Zamanlanmış Yayınlama:** `CmsScheduledPublisher` ve `CmsScheduledPublishingWorker` (`BackgroundService`) eklendi.
+- **PostgreSQL Migration:** `20261229193229_AddCmsContentManagement` migration'ı (`cms_content_items`, `cms_content_revisions`, `cms_content_publications`, `cms_content_pages`, `cms_content_sections`) `ejdercom_arastaDB` üzerine ileri yönde uygulandı.
+- **API & RBAC:** `/api/v1/admin/cms/content`, `/api/v1/admin/cms/pages`, `/api/v1/admin/cms/revisions` (RBAC `icerik.*` yetkileri, `xmin` concurrency ve append-only audit log) ile `/api/v1/public/cms/*` (yalnızca yayınlanmış içerik/sayfalar) uçları eklendi.
+- **Testler:** `Arasta.UnitTests` **18/18**, gerçek PostgreSQL üzerinde `Arasta.IntegrationTests` **14/14** başarılı geçti.
+- **Rapor:** [ARASTA_PHASE_09_4_1_CMS_BACKEND_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_4_1_CMS_BACKEND_REPORT.md)
+
+---
+
 ## 29 Aralık 2026 — PHASE 09.3.5.1: Bağımsız Chromium ile Gerçek Tarayıcı E2E Tamamlandı
 
 - **Kapsam:** Chrome DevTools (`DevToolsActivePort`) bağımlılığı kaldırılarak Playwright (`@playwright/test` `1.66.1`, `Chrome for Testing 161.0.8219.4 / chromium-1260`) ile bağımsız headless Chromium E2E test altyapısı kuruldu (`frontend/playwright.config.ts`, `frontend/e2e/commerce-e2e.spec.ts`).
