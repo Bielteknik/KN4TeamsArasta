@@ -145,6 +145,8 @@ public sealed class ProductImageConfiguration : IEntityTypeConfiguration<Product
 
         builder.HasKey(i => i.Id);
         builder.Property(i => i.Id).ValueGeneratedNever();
+        builder.Property(i => i.MediaAssetId);
+        builder.HasIndex(i => i.MediaAssetId);
         builder.Property(i => i.ObjectKey).HasMaxLength(300).IsRequired();
         builder.Property(i => i.Url).HasMaxLength(500).IsRequired();
         builder.Property(i => i.AltText).HasMaxLength(240);

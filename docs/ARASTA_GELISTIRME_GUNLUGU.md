@@ -4,6 +4,17 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 29 Aralık 2026 — PHASE 09.4.2: Merkezi Medya ve Dosya Yönetim Altyapısı Tamamlandı
+
+- **Medya Domain & Güvenlik:** `MediaFolder`, `MediaAsset`, `MediaVariant`, `MediaUsage` ve `MediaUploadSession` modelleri (`Arasta.Domain/Media`), 10 MB sınırı, MIME/uzantı/magic-byte doğrulaması, path-traversal koruması ve SVG engeli (`MediaSecurityValidator`) eklendi. `ProductImage.MediaAssetId` ilişkisi mevcut görselleri koruyarak eklendi.
+- **Depolama Soyutlaması:** `UnconfiguredObjectStorageService`, `LocalDevObjectStorageService` ve SigV4 presigned URL destekli `S3ObjectStorageService` (`IObjectStorageService`) eklendi. *(Canlı S3/Azure kimlik bilgileri tanımlı olmadığından yalnızca LocalDev ve S3 SigV4 unit testleri yürütüldü; yerel `Original` dışındaki WebP/AVIF varyantları `IsGenerated=false` olarak tanımlandı.)*
+- **PostgreSQL Migration:** `20261229194718_AddMediaAndObjectStorage` migration'ı `ejdercom_arastaDB` üzerine ileri yönde uygulandı.
+- **API & RBAC:** `/api/v1/admin/media/*` (upload, direct upload, complete, metadata, variants, usages, referans korumalı archive, folders) ve `/api/v1/public/media/file` uçları eklendi.
+- **Testler:** `Arasta.UnitTests` **23/23**, gerçek PostgreSQL üzerinde `Arasta.IntegrationTests` **16/16** başarılı geçti.
+- **Rapor:** [ARASTA_PHASE_09_4_2_MEDIA_STORAGE_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_4_2_MEDIA_STORAGE_REPORT.md)
+
+---
+
 ## 29 Aralık 2026 — PHASE 09.4.1: CMS Backend ve İçerik Yönetim Altyapısı Tamamlandı
 
 - **Domain & Doğrulama:** `ContentItem`, `ContentRevision`, `ContentPublication`, `ContentPage` ve `ContentSection` domain modelleri (`Arasta.Domain/Cms`), 8 içerik türü (`CmsContentType`), 7 durumlu geçiş makinesi (`CmsContentTransitions`), taslak/yayın sürüm izolasyonu (`PublishedRevisionId`) ve JSON/XSS doğrulaması (`CmsContentValidator`) oluşturuldu. `SlugHelper.Normalize` için `'İ'`/`'I'` Türkçe büyük harf normalizasyonu düzeltildi.

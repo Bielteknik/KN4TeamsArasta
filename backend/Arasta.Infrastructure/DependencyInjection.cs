@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Arasta.Infrastructure;
 
@@ -27,6 +28,8 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<CommercePricingOptions>(configuration.GetSection(CommercePricingOptions.SectionName));
         services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.AddHttpClient("S3Storage");
 
         services.AddDbContext<ArastaDbContext>((sp, options) =>
         {
@@ -63,7 +66,22 @@ public static class DependencyInjection
 
         services.AddScoped<ITokenService, JwtTokenService>();
         services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
-        services.AddSingleton<IObjectStorageService, UnconfiguredObjectStorageService>();
+        services.AddSingleton<LocalDevObjectStorageService>();
+        services.AddSingleton<S3ObjectStorageService>();
+        services.AddSingleton<UnconfiguredObjectStorageService>();
+        services.AddSingleton<IObjectStorageService>(sp =>
+        {
+            var opts = sp.GetRequiredService<IOptions<StorageOptions>>().Value;
+            if (string.Equals(opts.Provider, "LocalDev", StringComparison.OrdinalIgnoreCase))
+            {
+                return sp.GetRequiredService<LocalDevObjectStorageService>();
+            }
+            if (string.Equals(opts.Provider, "S3", StringComparison.OrdinalIgnoreCase))
+            {
+                return sp.GetRequiredService<S3ObjectStorageService>();
+            }
+            return sp.GetRequiredService<UnconfiguredObjectStorageService>();
+        });
         services.AddScoped<IAuditLogService, EfAuditLogService>();
         services.AddScoped<CartPricingLoader>();
         services.AddScoped<FinanceLedgerService>();

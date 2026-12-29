@@ -147,6 +147,7 @@ public sealed class ProductImage
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid ProductId { get; init; }
+    public Guid? MediaAssetId { get; set; }
     public string ObjectKey { get; set; } = string.Empty;
     public string Url { get; set; } = string.Empty;
     public string AltText { get; set; } = string.Empty;

@@ -1,48 +1,18 @@
 using Arasta.Application.Storage;
+using Arasta.Domain.Media;
 
 namespace Arasta.Infrastructure.Storage;
 
 public sealed class UnconfiguredObjectStorageService : IObjectStorageService
 {
-    private const long MaxImageBytes = 5 * 1024 * 1024; // 5 MB
-
-    private static readonly IReadOnlyDictionary<string, string> AllowedMimeToExtension =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["image/jpeg"] = ".jpg",
-            ["image/png"] = ".png",
-            ["image/webp"] = ".webp"
-        };
-
+    public string ProviderName => "Unconfigured";
     public bool IsConfigured => false;
 
     public (bool IsValid, string? ErrorMessage) ValidateImage(ImageUploadValidationRequest request)
-    {
-        if (string.IsNullOrWhiteSpace(request.FileName))
-            return (false, "Dosya adı zorunludur.");
-
-        if (!AllowedMimeToExtension.ContainsKey(request.ContentType))
-            return (false, "Yalnızca JPEG, PNG veya WebP görselleri kabul edilir.");
-
-        if (request.SizeBytes <= 0 || request.SizeBytes > MaxImageBytes)
-            return (false, "Görsel boyutu 1 byte ile 5 MB arasında olmalıdır.");
-
-        return (true, null);
-    }
+        => MediaSecurityValidator.ValidateUploadRequest(request.FileName, request.ContentType, request.SizeBytes);
 
     public string GenerateSafeObjectKey(string scope, Guid ownerId, string fileName)
-    {
-        var ext = Path.GetExtension(fileName)?.ToLowerInvariant();
-        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
-        {
-            ext = ".webp";
-        }
-
-        var safeScope = string.Concat(scope.Where(char.IsLetterOrDigit)).ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(safeScope)) safeScope = "media";
-
-        return $"{safeScope}/{ownerId:N}/{Guid.NewGuid():N}{ext}";
-    }
+        => MediaSecurityValidator.GenerateRandomStorageKey(scope, ownerId, Path.GetExtension(fileName));
 
     public Task<StorageUploadResult> PrepareUploadAsync(
         ImageUploadValidationRequest request,
@@ -61,4 +31,31 @@ public sealed class UnconfiguredObjectStorageService : IObjectStorageService
             ObjectKey: key,
             Detail: "Nesne depolama (S3/Blob) henüz yapılandırılmadığı için dosya yüklenmedi."));
     }
+
+    public Task<PresignedUploadResult> CreatePresignedUploadAsync(
+        string storageKey,
+        string contentType,
+        long fileSize,
+        TimeSpan ttl,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new PresignedUploadResult(
+            Supported: false,
+            Status: "object_storage_not_configured",
+            UploadUrl: null,
+            StorageKey: storageKey,
+            ExpiresAtUtc: DateTimeOffset.UtcNow.Add(ttl),
+            Detail: "Nesne depolama yapılandırılmadığı için presigned upload URL üretilemedi."));
+    }
+
+    public string? CreatePresignedDownloadUrl(string storageKey, TimeSpan ttl) => null;
+
+    public Task<bool> PutObjectAsync(string storageKey, byte[] data, string contentType, CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
+
+    public Task<byte[]?> GetObjectAsync(string storageKey, CancellationToken cancellationToken = default)
+        => Task.FromResult<byte[]?>(null);
+
+    public Task<bool> DeleteObjectAsync(string storageKey, CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
 }

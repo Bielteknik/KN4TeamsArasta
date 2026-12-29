@@ -4,6 +4,7 @@ using Arasta.Domain.Cms;
 using Arasta.Domain.Commerce;
 using Arasta.Domain.Finance;
 using Arasta.Domain.Identity;
+using Arasta.Domain.Media;
 using Arasta.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -46,6 +47,12 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<ContentPublication> ContentPublications => Set<ContentPublication>();
     public DbSet<ContentPage> ContentPages => Set<ContentPage>();
     public DbSet<ContentSection> ContentSections => Set<ContentSection>();
+
+    public DbSet<MediaFolder> MediaFolders => Set<MediaFolder>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+    public DbSet<MediaVariant> MediaVariants => Set<MediaVariant>();
+    public DbSet<MediaUsage> MediaUsages => Set<MediaUsage>();
+    public DbSet<MediaUploadSession> MediaUploadSessions => Set<MediaUploadSession>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
