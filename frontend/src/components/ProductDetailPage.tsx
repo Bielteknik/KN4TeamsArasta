@@ -549,7 +549,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return similarProducts;
   }, [activeRelatedTab, similarProducts, sameMakerProducts, complementaryProducts]);
 
-  const currentGalleryItem = galleryItems[activeImageIdx] || galleryItems[0];
+  const currentGalleryItem: ProductGalleryItem = galleryItems[activeImageIdx] ||
+    galleryItems[0] || {
+      src: product.image || '',
+      caption: product.title,
+      type: 'Ana Görünüm',
+      framing: 'full',
+    };
 
   // Stock Status label from real fields
   const stockStatusLabel = outOfStock

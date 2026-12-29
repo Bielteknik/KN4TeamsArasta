@@ -41,6 +41,7 @@ interface NavbarProps {
   onOpenOrders: () => void;
   onOpenAccount: (tab?: CustomerAccountTab) => void;
   onOpenVendorPanel: () => void;
+  onOpenAuthModal?: () => void;
   onOpenStoriesHub: () => void;
   onOpenLearningHub: () => void;
   onSelectCategory: (slug: CategorySlug) => void;
@@ -78,6 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenOrders,
   onOpenAccount,
   onOpenVendorPanel,
+  onOpenAuthModal,
   onOpenStoriesHub,
   onOpenLearningHub,
   onSelectCategory,
@@ -577,6 +579,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <Settings className="w-4 h-4 text-[var(--theme-text-muted)] shrink-0" strokeWidth={1.7} />
                     <span>Hesap Ayarlarım</span>
                   </button>
+                  {onOpenAuthModal && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleAccountAction(onOpenAuthModal)}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[38px] rounded-[8px] text-[13px] font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-surface-muted)] transition-colors text-left"
+                    >
+                      <User className="w-4 h-4 shrink-0" strokeWidth={1.7} />
+                      <span>Oturum / Giriş Yap</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

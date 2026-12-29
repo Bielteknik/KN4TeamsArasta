@@ -4,6 +4,16 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 29 Aralık 2026 — PHASE 09.3.5.1: Bağımsız Chromium ile Gerçek Tarayıcı E2E Tamamlandı
+
+- **Kapsam:** Chrome DevTools (`DevToolsActivePort`) bağımlılığı kaldırılarak Playwright (`@playwright/test` `1.66.1`, `Chrome for Testing 161.0.8219.4 / chromium-1260`) ile bağımsız headless Chromium E2E test altyapısı kuruldu (`frontend/playwright.config.ts`, `frontend/e2e/commerce-e2e.spec.ts`).
+- **Gerçek Tarayıcı Doğrulaması (`runId: 462541f0`):** Müşteri girişi, `/carsi` üzerinden 2 farklı üretici ürününün sepete eklenmesi, `/sepet` çok satıcılı gruplama, `/odeme` 3 adımlı checkout (`POST /api/v1/checkout` → `201`, `ARS-20261229-464D1F`), imzalı demo webhook (`200`), `/siparislerim` (`-S1` ve `-S2` alt siparişleri), `/uretici-paneli` ve `/yonetim` (`/yonetim/siparisler/ana-siparisler`, `/yonetim/finans/ozet`) akışları ile `1440×900` / `390×844` responsive kontrolleri **1 passed (17.7s)** ile tamamlandı.
+- **Düzeltilen Hatalar:** `Navbar.tsx` içinde `handleAccountItemClick` → `handleAccountAction` hatası ve `ProductDetailPage.tsx` içinde görselsiz backend ürünleri için `currentGalleryItem` `undefined.caption` `TypeError` hatası giderildi.
+- **Temizlik & Build:** Test manifestindeki kayıtlar (`carts=1, products=2, stores=2, categories=1, vendors=2, users=3`) temizlendi (`GET /api/v1/products` ve `GET /api/v1/stores` `totalCount=0`); append-only `audit_logs` ve `finance_ledger_transactions` korundu. `npm run lint` (`tsc --noEmit`) ve `npm run build` (`next build`) hata vermeden tamamlandı.
+- **Rapor:** [ARASTA_PHASE_09_3_5_1_BROWSER_E2E_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_3_5_1_BROWSER_E2E_REPORT.md)
+
+---
+
 ## 28 Aralık 2026 — PHASE 09.3.5: 2 Üreticili Ticari Akış, Finans/Negatif API Testleri & JWT Auth Entegrasyonu
 - **Commit:** `c16a4068cd95b3647e023c805569286ca5dd1026` (Önceki faz commit'leri: `2a90b55`, `afd992b`, `3bcfa44`, `e15e89c`, `74be6b1`, `05613e9`, `ddc07b6`, `e4d3bbc`)
 - **Frontend JWT Oturum Entegrasyonu (`frontend/src/services/authApi.ts`, `AccountModal.tsx`, `AdminAccessGate.tsx`, `types/admin.ts`, `CheckoutPage.tsx`, `App.tsx`):**
