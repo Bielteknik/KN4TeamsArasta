@@ -1,6 +1,7 @@
 using Arasta.Application.Audit;
 using Arasta.Application.Auth;
 using Arasta.Application.Payments;
+using Arasta.Application.Search;
 using Arasta.Application.Storage;
 using Arasta.Infrastructure.Audit;
 using Arasta.Infrastructure.Auth;
@@ -10,6 +11,7 @@ using Arasta.Infrastructure.Finance;
 using Arasta.Infrastructure.Identity;
 using Arasta.Infrastructure.Payments;
 using Arasta.Infrastructure.Persistence;
+using Arasta.Infrastructure.Search;
 using Arasta.Infrastructure.Storage;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -83,6 +85,7 @@ public static class DependencyInjection
             return sp.GetRequiredService<UnconfiguredObjectStorageService>();
         });
         services.AddScoped<IAuditLogService, EfAuditLogService>();
+        services.AddScoped<ISearchEngineService, PostgresSearchEngineService>();
         services.AddScoped<CartPricingLoader>();
         services.AddScoped<FinanceLedgerService>();
         services.AddScoped<CmsScheduledPublisher>();

@@ -56,6 +56,14 @@ import {
   removeBackendFavorite,
 } from './services/favoritesApi';
 import {
+  SearchHistoryItemDto,
+  USE_BACKEND_SEARCH,
+  clearSearchHistoryApi,
+  deleteSearchHistoryApi,
+  listSearchHistoryApi,
+  saveSearchHistoryApi,
+} from './services/searchApi';
+import {
   getBackendMessageThread,
   listBackendMessageThreads,
   mapBackendThreadToFrontend,
@@ -513,14 +521,20 @@ export default function App() {
 
     void (async () => {
       try {
-        const [profDto, addrDtos, favDtos, threadPage, notifRes] = await Promise.all([
+        const [profDto, addrDtos, favDtos, threadPage, notifRes, searchHistRes] = await Promise.all([
           getBackendAccountProfile(),
           listBackendAddresses(),
           listBackendFavorites(),
           listBackendMessageThreads(1, 20),
           listBackendNotifications(false, 1, 25),
+          USE_BACKEND_SEARCH ? listSearchHistoryApi() : Promise.resolve({ items: [] as SearchHistoryItemDto[] }),
         ]);
         if (cancelled) return;
+
+        if (USE_BACKEND_SEARCH) {
+          setBackendSearchHistoryItems(searchHistRes.items);
+          setSearchHistory(searchHistRes.items.map((h) => h.queryText));
+        }
 
         const mappedProf = mapBackendProfileToFrontend(profDto);
         setCustomerProfile(mappedProf.profile);
@@ -658,8 +672,9 @@ export default function App() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchHistory, setSearchHistory] = useState<string[]>(() =>
-    loadSearchHistory()
+    USE_BACKEND_SEARCH ? [] : loadSearchHistory()
   );
+  const [backendSearchHistoryItems, setBackendSearchHistoryItems] = useState<SearchHistoryItemDto[]>([]);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [accountStudioOpen, setAccountStudioOpen] = useState(false);
@@ -1393,27 +1408,85 @@ export default function App() {
     [navigateTo]
   );
 
-  const handleSaveSearchTerm = useCallback((term: string) => {
-    setSearchHistory((prev) => addTermToHistory(prev, term));
-  }, []);
+  const handleSaveSearchTerm = useCallback(
+    (term: string) => {
+      const trimmed = term.trim();
+      if (!trimmed) return;
+      if (USE_BACKEND_SEARCH) {
+        if (!backendUser || !getInMemoryAccessToken() || trimmed.length < 2) return;
+        void saveSearchHistoryApi(trimmed, 'all', 0)
+          .then((saved) => {
+            setBackendSearchHistoryItems((prev) => [
+              saved,
+              ...prev.filter((i) => i.id !== saved.id && i.queryText.toLowerCase() !== saved.queryText.toLowerCase()),
+            ]);
+            setSearchHistory((prev) => [
+              saved.queryText,
+              ...prev.filter((t) => t.toLowerCase() !== saved.queryText.toLowerCase()),
+            ]);
+          })
+          .catch(() => {});
+        return;
+      }
+      setSearchHistory((prev) => addTermToHistory(prev, trimmed));
+    },
+    [backendUser]
+  );
 
-  const handleRemoveSearchTerm = useCallback((term: string) => {
-    setSearchHistory((prev) => removeTermFromHistory(prev, term));
-  }, []);
+  const handleRemoveSearchTerm = useCallback(
+    (term: string) => {
+      if (USE_BACKEND_SEARCH) {
+        const match = backendSearchHistoryItems.find((i) => i.queryText === term);
+        setSearchHistory((prev) => prev.filter((t) => t !== term));
+        if (match && backendUser && getInMemoryAccessToken()) {
+          setBackendSearchHistoryItems((prev) => prev.filter((i) => i.id !== match.id));
+          void deleteSearchHistoryApi(match.id).catch(() => {});
+        }
+        return;
+      }
+      setSearchHistory((prev) => removeTermFromHistory(prev, term));
+    },
+    [backendSearchHistoryItems, backendUser]
+  );
 
   const handleClearSearchHistory = useCallback(() => {
+    if (USE_BACKEND_SEARCH) {
+      setSearchHistory([]);
+      setBackendSearchHistoryItems([]);
+      if (backendUser && getInMemoryAccessToken()) {
+        void clearSearchHistoryApi().catch(() => {});
+      }
+      return;
+    }
     setSearchHistory(clearAllSearchHistory());
-  }, []);
+  }, [backendUser]);
 
   const handleOpenSearchPage = useCallback(
     (nextQuery: string, scope: SearchScopeTab = 'all') => {
       const trimmed = nextQuery.trim();
       if (trimmed) {
-        setSearchHistory((prev) => addTermToHistory(prev, trimmed));
+        if (USE_BACKEND_SEARCH) {
+          if (backendUser && getInMemoryAccessToken() && trimmed.length >= 2) {
+            void saveSearchHistoryApi(trimmed, scope, 0)
+              .then((saved) => {
+                setBackendSearchHistoryItems((prev) => [
+                  saved,
+                  ...prev.filter((i) => i.id !== saved.id && i.queryText.toLowerCase() !== saved.queryText.toLowerCase()),
+                ]);
+                setSearchHistory((prev) => [
+                  saved.queryText,
+                  ...prev.filter((t) => t.toLowerCase() !== saved.queryText.toLowerCase()),
+                ]);
+              })
+              .catch(() => {});
+          }
+        } else {
+          setSearchHistory((prev) => addTermToHistory(prev, trimmed));
+        }
       }
       navigateTo({ page: 'search', query: trimmed, scope });
     },
-    [navigateTo]
+    [backendUser, navigateTo]
   );
 
   const handleSearchScopeChange = useCallback(

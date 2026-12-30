@@ -4,6 +4,21 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 30 Aralık 2026 — PHASE 09.5.4: Gerçek Arama, Keşif ve Arama Altyapısı Tamamlandı
+
+- **Backend Arama & Normalizasyon:** `Arasta.Domain/Search/` altında `SearchHistoryRecord`, `SearchQueryStat`, Türkçe karakter normalizasyonu (`I/İ/ı/i`), yazım hatası toleransı (`LevenshteinDistance`) ve sorgu doğrulama eklendi. `ISearchEngineService` soyutlaması ve `PostgresSearchEngineService` oluşturuldu.
+- **PostgreSQL Migration:** `20261230193229_AddSearchAndDiscovery` oluşturuldu ve `ejdercom_arastaDB` veritabanına ileri yönde uygulandı.
+- **API & Rate Limiting:** `PublicSearchController` (`/api/v1/public/search`, `/suggestions`), kullanıcı izolasyonlu `AccountSearchHistoryController` (`/api/v1/account/search-history`) ve `"search"` rate limiter (`429 Too Many Requests`) eklendi.
+- **Frontend Entegrasyonu:** `searchApi.ts` eklendi; `SearchModal.tsx`, `SearchResultsPage.tsx` ve `App.tsx` debounce, `AbortController`, request sequence koruması, server-side sayfalama ve backend arama geçmişi ile entegre edildi.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **32/32 geçti**
+  - `SearchRealIntegrationTests` (gerçek PostgreSQL): **3/3 geçti**
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/search-discovery.spec.ts`): **1/1 geçti** (`3.5s`, `390x844` mobil responsive dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_4_SEARCH_DISCOVERY_REPORT.md`
+
+---
+
 ## 30 Aralık 2026 — PHASE 09.5.3: Müşteri Hesabı, Adres, Favori, Mesaj ve Bildirim Entegrasyonu Tamamlandı
 
 - **Backend Domain & Kurallar:** `Arasta.Domain/Account/AccountEntities.cs` (`CustomerProfileRecord`, `CustomerAddressRecord`, `CustomerFavorite`, `MessageThread`, `MessageEntry`, `UserNotification`) ve `AccountRules.cs` (`ValidateAddress`, `ApplyDefaultAddressFlags`, `ReassignDefaultsAfterDelete`, `CanAccessThread`, `CanAccessNotification`) oluşturuldu.

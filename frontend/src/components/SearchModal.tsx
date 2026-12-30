@@ -25,6 +25,12 @@ import {
 } from '../types/mall';
 import { CATEGORIES } from '../data/mallData';
 import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import {
+  getSearchSuggestionsApi,
+  mapUnifiedResponseToMarketplaceResults,
+  searchMarketplaceApi,
+  USE_BACKEND_SEARCH,
+} from '../services/searchApi';
 import { CRAFT_LEARNING_ITEMS, EDITORIAL_STORIES } from '../data/editorialData';
 import { SearchScopeTab } from '../utils/router';
 import {
@@ -84,7 +90,77 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SearchScopeTab>('all');
+  const [backendResults, setBackendResults] = useState<MarketplaceSearchResults | null>(null);
+  const [backendSuggestions, setBackendSuggestions] = useState<string[]>([]);
+  const [backendPopularTerms, setBackendPopularTerms] = useState<string[]>([]);
+  const [backendStatus, setBackendStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+  const requestSeqRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || !USE_BACKEND_SEARCH) return;
+    const trimmed = query.trim();
+    if (trimmed.length === 1) {
+      setBackendResults(null);
+      setBackendSuggestions([]);
+      setBackendStatus('idle');
+      setBackendError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const seq = ++requestSeqRef.current;
+
+    const timer = window.setTimeout(async () => {
+      if (trimmed.length === 0) {
+        try {
+          const sug = await getSearchSuggestionsApi('', 6, controller.signal);
+          if (seq !== requestSeqRef.current) return;
+          setBackendPopularTerms(sug.popularSearches);
+        } catch {
+          // Ignore silent popular suggestion error when modal opens without query
+        }
+        return;
+      }
+
+      setBackendStatus('loading');
+      setBackendError(null);
+      try {
+        const [searchRes, sugRes] = await Promise.all([
+          searchMarketplaceApi({ query: trimmed, page: 1, pageSize: 24 }, controller.signal),
+          getSearchSuggestionsApi(trimmed, 6, controller.signal),
+        ]);
+        if (seq !== requestSeqRef.current) return;
+        setBackendResults(
+          mapUnifiedResponseToMarketplaceResults(searchRes, {
+            products,
+            stores,
+            categories,
+            stories,
+            workshops,
+          })
+        );
+        setBackendSuggestions(sugRes.suggestions.map((s) => s.text));
+        if (sugRes.popularSearches.length > 0) {
+          setBackendPopularTerms(sugRes.popularSearches);
+        }
+        setBackendStatus('success');
+      } catch (err) {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        setBackendStatus('error');
+        setBackendError(
+          err instanceof Error ? err.message : 'Arama sonuçları şu anda yüklenemedi.'
+        );
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query, retryToken, products, stores, categories, stories, workshops]);
 
   useEffect(() => {
     if (open) {
@@ -113,10 +189,23 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     [products]
   );
 
-  const results = useMemo(
-    () => runMarketplaceSearch(query, { products, stores, stories, workshops }),
-    [query, products, stores, stories, workshops]
-  );
+  const results = useMemo(() => {
+    if (USE_BACKEND_SEARCH) {
+      return (
+        backendResults ?? {
+          products: [],
+          categories: [],
+          artisans: [],
+          stores: [],
+          collections: [],
+          stories: [],
+          workshops: [],
+          totalCount: 0,
+        }
+      );
+    }
+    return runMarketplaceSearch(query, { products, stores, stories, workshops });
+  }, [backendResults, query, products, stores, stories, workshops]);
 
   const suggestedProducts = useMemo(
     () => publishedProducts.filter((p) => p.isNew || p.isReadyToShip).slice(0, 4),
@@ -128,10 +217,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     [stores]
   );
 
-  const querySuggestions = useMemo(
-    () => getQuerySuggestions(query),
-    [query]
-  );
+  const querySuggestions = useMemo(() => {
+    if (USE_BACKEND_SEARCH) {
+      return backendSuggestions;
+    }
+    return getQuerySuggestions(query);
+  }, [backendSuggestions, query]);
+
+  const popularTermsToShow = USE_BACKEND_SEARCH
+    ? backendPopularTerms.length > 0
+      ? backendPopularTerms
+      : EDITORIAL_POPULAR_SEARCH_TERMS
+    : EDITORIAL_POPULAR_SEARCH_TERMS;
 
   if (!open) return null;
 
@@ -258,6 +355,28 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
         {/* Scrollable Modal Body */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-7">
+          {USE_BACKEND_SEARCH && hasQuery && trimmedQuery.length < 2 && (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-3 text-xs text-[var(--theme-text-muted)]">
+              Arama başlatmak için en az 2 karakter girin.
+            </div>
+          )}
+          {USE_BACKEND_SEARCH && hasQuery && backendStatus === 'loading' && (
+            <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-4 text-xs text-[var(--theme-text-muted)]">
+              Arama sonuçları yükleniyor...
+            </div>
+          )}
+          {USE_BACKEND_SEARCH && hasQuery && backendStatus === 'error' && backendError && (
+            <div className="rounded-[8px] border border-[var(--theme-danger)]/40 bg-[var(--theme-surface)] px-4 py-3 flex items-center justify-between gap-3 text-xs text-[var(--theme-danger)]">
+              <span>{backendError}</span>
+              <button
+                type="button"
+                onClick={() => setRetryToken((t) => t + 1)}
+                className="px-3 py-1.5 rounded-[8px] border border-[var(--theme-border)] text-[var(--theme-text)] font-semibold hover:border-[var(--theme-primary)]"
+              >
+                Tekrar Dene
+              </button>
+            </div>
+          )}
           {!hasQuery ? (
             <>
               {/* 1. Son Aramalarım */}
@@ -323,7 +442,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {EDITORIAL_POPULAR_SEARCH_TERMS.map((term) => (
+                  {popularTermsToShow.map((term) => (
                     <button
                       key={term}
                       type="button"

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using Arasta.Api.Authorization;
 using Arasta.Api.Middleware;
 using Arasta.Domain.Common;
@@ -7,6 +8,7 @@ using Arasta.Infrastructure;
 using Arasta.Infrastructure.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -87,6 +89,45 @@ builder.Services.AddAuthorization(options => options.AddArastaRbacPolicies());
 builder.Services.AddSingleton<IAuthorizationHandler, AdminRbacAuthorizationHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AdminRolePolicyAuthorizationHandler>();
 
+var searchRateLimitPerMinute = Math.Max(1, builder.Configuration.GetValue<int?>("Search:RateLimitPerMinute") ?? 60);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/problem+json";
+        var correlationId = context.HttpContext.Items[CorrelationIdMiddleware.HeaderName]?.ToString();
+        await context.HttpContext.Response.WriteAsync(JsonSerializer.Serialize(new
+        {
+            type = "https://api.arasta.org.tr/problems/rate-limited",
+            title = "Çok fazla arama isteği",
+            status = 429,
+            detail = "Arama hız sınırına ulaştınız. Lütfen kısa bir süre sonra tekrar deneyin.",
+            code = "RATE_LIMITED",
+            correlationId,
+            timestampUtc = DateTimeOffset.UtcNow
+        }), token);
+    };
+
+    options.AddPolicy("search", httpContext =>
+    {
+        var key = httpContext.User.Identity?.IsAuthenticated == true
+            ? $"user:{httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            key,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = searchRateLimitPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:3000"];
 
@@ -122,6 +163,7 @@ app.UseCors("FrontendCors");
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

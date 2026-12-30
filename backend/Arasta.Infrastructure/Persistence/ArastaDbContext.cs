@@ -6,6 +6,7 @@ using Arasta.Domain.Commerce;
 using Arasta.Domain.Finance;
 using Arasta.Domain.Identity;
 using Arasta.Domain.Media;
+using Arasta.Domain.Search;
 using Arasta.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -66,6 +67,9 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<MessageThread> MessageThreads => Set<MessageThread>();
     public DbSet<MessageEntry> MessageEntries => Set<MessageEntry>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+
+    public DbSet<SearchHistoryRecord> SearchHistories => Set<SearchHistoryRecord>();
+    public DbSet<SearchQueryStat> SearchQueryStats => Set<SearchQueryStat>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

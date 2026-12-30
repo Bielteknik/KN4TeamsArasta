@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -27,10 +27,17 @@ import {
 } from '../types/mall';
 import { CATEGORIES } from '../data/mallData';
 import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import {
+  getSearchSuggestionsApi,
+  mapUnifiedResponseToMarketplaceResults,
+  searchMarketplaceApi,
+  USE_BACKEND_SEARCH,
+} from '../services/searchApi';
 import { SearchScopeTab } from '../utils/router';
 import {
   EDITORIAL_POPULAR_SEARCH_TERMS,
   getQuerySuggestions,
+  MarketplaceSearchResults,
   runMarketplaceSearch,
   SearchSortOption,
   sortSearchProducts,
@@ -95,28 +102,177 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
 }) => {
   const [inputValue, setInputValue] = useState(query);
   const [sortBy, setSortBy] = useState<SearchSortOption>('relevance');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [minPriceTl, setMinPriceTl] = useState('');
+  const [maxPriceTl, setMaxPriceTl] = useState('');
+  const [page, setPage] = useState(1);
+  const [backendResults, setBackendResults] = useState<MarketplaceSearchResults | null>(null);
+  const [backendCounts, setBackendCounts] = useState<Record<string, number>>({});
+  const [backendTotalPages, setBackendTotalPages] = useState(0);
+  const [backendSuggestions, setBackendSuggestions] = useState<string[]>([]);
+  const [backendPopularTerms, setBackendPopularTerms] = useState<string[]>([]);
+  const [backendStatus, setBackendStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+  const requestSeqRef = useRef(0);
 
   // Keep input synchronized with URL query changes (e.g. browser back/forward)
   useEffect(() => {
     setInputValue(query);
+    setPage(1);
   }, [query]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeScope, categoryFilter, minPriceTl, maxPriceTl, sortBy]);
+
+  useEffect(() => {
+    if (!USE_BACKEND_SEARCH) return;
+    const trimmed = query.trim();
+    const hasFilter = Boolean(categoryFilter || minPriceTl || maxPriceTl || activeScope !== 'all');
+    if (trimmed.length === 1 && !hasFilter) {
+      setBackendResults(null);
+      setBackendStatus('idle');
+      setBackendError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const seq = ++requestSeqRef.current;
+
+    const timer = window.setTimeout(async () => {
+      if (trimmed.length === 0 && !hasFilter) {
+        try {
+          const sug = await getSearchSuggestionsApi('', 6, controller.signal);
+          if (seq !== requestSeqRef.current) return;
+          setBackendPopularTerms(sug.popularSearches);
+        } catch {
+          // Ignore silent popular suggestion error on initial /arama load
+        }
+        return;
+      }
+
+      const contentTypeParam =
+        activeScope === 'products'
+          ? 'product'
+          : activeScope === 'stores' || activeScope === 'artisans'
+          ? 'store'
+          : activeScope === 'collections'
+          ? 'collection'
+          : activeScope === 'stories'
+          ? 'story'
+          : activeScope === 'workshops'
+          ? 'workshop'
+          : 'all';
+
+      const minKurus = minPriceTl.trim() ? Math.max(0, Math.round(Number(minPriceTl) * 100)) : undefined;
+      const maxKurus = maxPriceTl.trim() ? Math.max(0, Math.round(Number(maxPriceTl) * 100)) : undefined;
+
+      setBackendStatus('loading');
+      setBackendError(null);
+      try {
+        const [searchRes, sugRes] = await Promise.all([
+          searchMarketplaceApi(
+            {
+              query: trimmed || undefined,
+              contentType: contentTypeParam,
+              category: categoryFilter || undefined,
+              minPriceKurus: Number.isFinite(minKurus) ? minKurus : undefined,
+              maxPriceKurus: Number.isFinite(maxKurus) ? maxKurus : undefined,
+              sort: sortBy,
+              page,
+              pageSize: 12,
+            },
+            controller.signal
+          ),
+          trimmed
+            ? getSearchSuggestionsApi(trimmed, 6, controller.signal)
+            : Promise.resolve(null),
+        ]);
+        if (seq !== requestSeqRef.current) return;
+        setBackendResults(
+          mapUnifiedResponseToMarketplaceResults(searchRes, {
+            products,
+            stores,
+            categories,
+            stories,
+            workshops,
+          })
+        );
+        setBackendCounts(searchRes.countsByType ?? {});
+        setBackendTotalPages(searchRes.totalPages ?? 0);
+        if (sugRes) {
+          setBackendSuggestions(sugRes.suggestions.map((s) => s.text));
+          if (sugRes.popularSearches.length > 0) {
+            setBackendPopularTerms(sugRes.popularSearches);
+          }
+        }
+        setBackendStatus('success');
+      } catch (err) {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        setBackendStatus('error');
+        setBackendError(
+          err instanceof Error ? err.message : 'Arama sonuçları şu anda yüklenemedi.'
+        );
+      }
+    }, 200);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    query,
+    activeScope,
+    categoryFilter,
+    minPriceTl,
+    maxPriceTl,
+    sortBy,
+    page,
+    retryToken,
+    products,
+    stores,
+    categories,
+    stories,
+    workshops,
+  ]);
 
   const publishedProducts = useMemo(
     () => products.filter((p) => p.listingStatus !== 'Taslak'),
     [products]
   );
 
-  const results = useMemo(
-    () => runMarketplaceSearch(query, { products, stores, stories, workshops }),
-    [query, products, stores, stories, workshops]
-  );
+  const results = useMemo(() => {
+    if (USE_BACKEND_SEARCH) {
+      return (
+        backendResults ?? {
+          products: [],
+          categories: [],
+          artisans: [],
+          stores: [],
+          collections: [],
+          stories: [],
+          workshops: [],
+          totalCount: 0,
+        }
+      );
+    }
+    return runMarketplaceSearch(query, { products, stores, stories, workshops });
+  }, [backendResults, query, products, stores, stories, workshops]);
 
-  const sortedProducts = useMemo(
-    () => sortSearchProducts(results.products, sortBy),
-    [results.products, sortBy]
-  );
+  const sortedProducts = useMemo(() => {
+    if (USE_BACKEND_SEARCH) {
+      return results.products;
+    }
+    return sortSearchProducts(results.products, sortBy);
+  }, [results.products, sortBy]);
 
-  const querySuggestions = useMemo(() => getQuerySuggestions(query), [query]);
+  const querySuggestions = useMemo(() => {
+    if (USE_BACKEND_SEARCH) {
+      return backendSuggestions;
+    }
+    return getQuerySuggestions(query);
+  }, [backendSuggestions, query]);
 
   const popularProducts = useMemo(
     () => publishedProducts.filter((p) => p.isNew || p.isReadyToShip).slice(0, 4),
@@ -128,16 +284,26 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length > 0;
 
-  const scopeTabs: { key: SearchScopeTab; label: string; count: number }[] = [
-    { key: 'all', label: 'Tümü', count: results.totalCount },
-    { key: 'products', label: 'Ürünler', count: results.products.length },
-    { key: 'categories', label: 'Kategoriler', count: results.categories.length },
-    { key: 'artisans', label: 'Üreticiler', count: results.artisans.length },
-    { key: 'stores', label: 'Mağazalar', count: results.stores.length },
-    { key: 'collections', label: 'Koleksiyonlar', count: results.collections.length },
-    { key: 'stories', label: 'Hikâyeler', count: results.stories.length },
-    { key: 'workshops', label: 'Atölyeler', count: results.workshops.length },
-  ];
+  const totalFromBackendCounts = Object.values(backendCounts).reduce((a, b) => a + b, 0);
+  const scopeTabs: { key: SearchScopeTab; label: string; count: number }[] = USE_BACKEND_SEARCH
+    ? [
+        { key: 'all', label: 'Tümü', count: totalFromBackendCounts || results.totalCount },
+        { key: 'products', label: 'Ürünler', count: backendCounts.product ?? results.products.length },
+        { key: 'stores', label: 'Mağazalar', count: backendCounts.store ?? results.stores.length },
+        { key: 'collections', label: 'Koleksiyonlar', count: backendCounts.collection ?? results.collections.length },
+        { key: 'stories', label: 'Hikâyeler', count: (backendCounts.story ?? 0) + (backendCounts.editorial ?? 0) + (backendCounts.campaign ?? 0) || results.stories.length },
+        { key: 'workshops', label: 'Atölyeler', count: backendCounts.workshop ?? results.workshops.length },
+      ]
+    : [
+        { key: 'all', label: 'Tümü', count: results.totalCount },
+        { key: 'products', label: 'Ürünler', count: results.products.length },
+        { key: 'categories', label: 'Kategoriler', count: results.categories.length },
+        { key: 'artisans', label: 'Üreticiler', count: results.artisans.length },
+        { key: 'stores', label: 'Mağazalar', count: results.stores.length },
+        { key: 'collections', label: 'Koleksiyonlar', count: results.collections.length },
+        { key: 'stories', label: 'Hikâyeler', count: results.stories.length },
+        { key: 'workshops', label: 'Atölyeler', count: results.workshops.length },
+      ];
 
   const activeScopeCount =
     scopeTabs.find((t) => t.key === activeScope)?.count ?? results.totalCount;
@@ -275,7 +441,44 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
               </div>
 
               {showProductSort && (
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {USE_BACKEND_SEARCH && (categories ?? []).length > 0 && (
+                    <select
+                      aria-label="Kategori filtresi"
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="h-9 px-3 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs font-semibold text-[var(--theme-text)] focus:outline-none focus:border-[var(--theme-primary)]"
+                    >
+                      <option value="">Tüm Kategoriler</option>
+                      {(categories ?? []).map((cat) => (
+                        <option key={cat.id} value={cat.slug}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {USE_BACKEND_SEARCH && (
+                    <>
+                      <input
+                        type="number"
+                        min={0}
+                        value={minPriceTl}
+                        onChange={(e) => setMinPriceTl(e.target.value)}
+                        placeholder="Min ₺"
+                        aria-label="Minimum fiyat"
+                        className="w-20 h-9 px-2.5 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text)]"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={maxPriceTl}
+                        onChange={(e) => setMaxPriceTl(e.target.value)}
+                        placeholder="Max ₺"
+                        aria-label="Maksimum fiyat"
+                        className="w-20 h-9 px-2.5 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text)]"
+                      />
+                    </>
+                  )}
                   <label
                     htmlFor="search-sort-select"
                     className="text-xs font-medium text-[var(--theme-text-muted)] whitespace-nowrap"
@@ -302,6 +505,48 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
 
       {/* Main Content Container */}
       <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 pt-8 space-y-10">
+        {USE_BACKEND_SEARCH && hasQuery && backendStatus === 'loading' && (
+          <div className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-4 text-sm text-[var(--theme-text-muted)]">
+            Arama sonuçları yükleniyor...
+          </div>
+        )}
+        {USE_BACKEND_SEARCH && hasQuery && backendStatus === 'error' && backendError && (
+          <div className="rounded-[8px] border border-[var(--theme-danger)]/40 bg-[var(--theme-surface)] px-4 py-3 flex items-center justify-between gap-3 text-sm text-[var(--theme-danger)]">
+            <span>{backendError}</span>
+            <button
+              type="button"
+              onClick={() => setRetryToken((t) => t + 1)}
+              className="px-3.5 py-1.5 rounded-[8px] border border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-text)] hover:border-[var(--theme-primary)]"
+            >
+              Tekrar Dene
+            </button>
+          </div>
+        )}
+        {USE_BACKEND_SEARCH && hasQuery && backendTotalPages > 1 && (
+          <div className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-2.5 text-xs">
+            <span className="text-[var(--theme-text-muted)] tabular-nums">
+              Sayfa {page} / {backendTotalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-[8px] border border-[var(--theme-border)] font-semibold disabled:opacity-40"
+              >
+                Önceki
+              </button>
+              <button
+                type="button"
+                disabled={page >= backendTotalPages}
+                onClick={() => setPage((p) => Math.min(backendTotalPages, p + 1))}
+                className="px-3 py-1.5 rounded-[8px] border border-[var(--theme-border)] font-semibold disabled:opacity-40"
+              >
+                Sonraki
+              </button>
+            </div>
+          </div>
+        )}
         {!hasQuery ? (
           /* Initial Discovery View when visiting /arama with no query */
           <div className="space-y-10">
@@ -366,7 +611,10 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {EDITORIAL_POPULAR_SEARCH_TERMS.map((term) => (
+                {(USE_BACKEND_SEARCH && backendPopularTerms.length > 0
+                  ? backendPopularTerms
+                  : EDITORIAL_POPULAR_SEARCH_TERMS
+                ).map((term) => (
                   <button
                     key={term}
                     type="button"
