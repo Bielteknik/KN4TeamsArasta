@@ -4,6 +4,22 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 30 Aralık 2026 — PHASE 09.5.3: Müşteri Hesabı, Adres, Favori, Mesaj ve Bildirim Entegrasyonu Tamamlandı
+
+- **Backend Domain & Kurallar:** `Arasta.Domain/Account/AccountEntities.cs` (`CustomerProfileRecord`, `CustomerAddressRecord`, `CustomerFavorite`, `MessageThread`, `MessageEntry`, `UserNotification`) ve `AccountRules.cs` (`ValidateAddress`, `ApplyDefaultAddressFlags`, `ReassignDefaultsAfterDelete`, `CanAccessThread`, `CanAccessNotification`) oluşturuldu.
+- **PostgreSQL Migration:** `20261230180923_AddCustomerAccountModules` oluşturuldu ve `ejdercom_arastaDB` veritabanına ileri yönde uygulandı.
+- **API Controller'ları:** `AccountProfileController`, `AccountAddressesController`, `AccountFavoritesController`, `AccountMessagesController` ve `AccountNotificationsController` JWT kullanıcı izolasyonuyla eklendi.
+- **Frontend Entegrasyonu:** `accountApi.ts`, `addressApi.ts`, `favoritesApi.ts`, `messagesApi.ts`, `notificationsApi.ts` servisleri `apiClient.ts` üzerine kurulup `App.tsx` ile bağlandı. Gerçek backend modunda sessiz `localStorage` fallback kaldırıldı.
+- **Güvenlik Sınırları:** `SmsEnabled` `false` korundu (SMS yok), SMTP yapılandırılmadığı için bildirimler `in_app_only` olarak ayrıştırıldı, mesajlaşma polling/yenileme tabanlıdır.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **28/28 geçti**
+  - `Arasta.IntegrationTests` (gerçek PostgreSQL, `xunit.runner.json` sıralı koşum): **18/18 geçti**
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/account-modules.spec.ts`): **1/1 geçti** (`4.2s`, `390x844` mobil responsive dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_3_ACCOUNT_MODULES_REPORT.md`
+
+---
+
 ## 30 Aralık 2026 — PHASE 09.5.2: Public CMS, Vitrin ve Üretici Finans Entegrasyonu Tamamlandı
 
 - **Public CMS & Vitrin:** [cmsApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/cmsApi.ts) içine `USE_BACKEND_CMS`, `listPublicCmsContent`, `listPublicCmsPages` ve güvenli JSON/DTO eşleyicileri eklendi. [App.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/App.tsx), [HeroSection.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/HeroSection.tsx), [StoriesHubPage.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/StoriesHubPage.tsx) ve [CraftLearningPage.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/CraftLearningPage.tsx) yalnızca `Published` içerikleri gösterecek şekilde bağlandı; sessiz demo fallback kaldırıldı.

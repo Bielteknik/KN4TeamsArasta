@@ -1,3 +1,4 @@
+using Arasta.Domain.Account;
 using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Cms;
@@ -58,6 +59,13 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
     public DbSet<VendorPayout> VendorPayouts => Set<VendorPayout>();
     public DbSet<VendorPayoutItem> VendorPayoutItems => Set<VendorPayoutItem>();
     public DbSet<FinanceReconciliation> FinanceReconciliations => Set<FinanceReconciliation>();
+
+    public DbSet<CustomerProfileRecord> CustomerProfiles => Set<CustomerProfileRecord>();
+    public DbSet<CustomerAddressRecord> CustomerAddresses => Set<CustomerAddressRecord>();
+    public DbSet<CustomerFavorite> CustomerFavorites => Set<CustomerFavorite>();
+    public DbSet<MessageThread> MessageThreads => Set<MessageThread>();
+    public DbSet<MessageEntry> MessageEntries => Set<MessageEntry>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

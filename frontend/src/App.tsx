@@ -37,6 +37,38 @@ import {
   safeParseJsonRecord,
 } from './services/cmsApi';
 import {
+  USE_BACKEND_ACCOUNT,
+  getBackendAccountProfile,
+  mapBackendProfileToFrontend,
+  updateBackendAccountPreferences,
+  updateBackendAccountProfile,
+} from './services/accountApi';
+import {
+  createBackendAddress,
+  deleteBackendAddress,
+  listBackendAddresses,
+  mapBackendAddressToFrontend,
+  updateBackendAddress,
+} from './services/addressApi';
+import {
+  addBackendFavorite,
+  listBackendFavorites,
+  removeBackendFavorite,
+} from './services/favoritesApi';
+import {
+  getBackendMessageThread,
+  listBackendMessageThreads,
+  mapBackendThreadToFrontend,
+  markBackendMessageThreadRead,
+  replyBackendMessageThread,
+} from './services/messagesApi';
+import {
+  listBackendNotifications,
+  mapBackendNotificationToFrontend,
+  markAllBackendNotificationsRead,
+  markBackendNotificationRead,
+} from './services/notificationsApi';
+import {
   BackendCartDto,
   TR_STATUS_TO_BACKEND,
   USE_BACKEND_COMMERCE,
@@ -87,6 +119,7 @@ import {
   CustomerProfile,
   CustomOrderDetails,
   InvoiceInfo,
+  AccountNotificationItem,
   MasterOrder,
   PaymentGatewaySlot,
   PaymentMethod,
@@ -308,6 +341,7 @@ export default function App() {
   const [productDetailError, setProductDetailError] = useState<string | null>(null);
   const [backendUser, setBackendUser] = useState<BackendAuthenticatedUser | null>(null);
   const [backendCmsItems, setBackendCmsItems] = useState<PublicContentItemDto[]>([]);
+  const [backendNotifications, setBackendNotifications] = useState<AccountNotificationItem[]>([]);
   const [cmsStatus, setCmsStatus] = useState<'idle' | 'loading' | 'error' | 'success'>(
     () => (USE_BACKEND_CMS ? 'loading' : 'success')
   );
@@ -472,6 +506,54 @@ export default function App() {
         .catch(() => {});
     }
   }, [products, syncCartFromBackendDto]);
+
+  useEffect(() => {
+    if (!USE_BACKEND_ACCOUNT || !backendUser || !getInMemoryAccessToken()) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const [profDto, addrDtos, favDtos, threadPage, notifRes] = await Promise.all([
+          getBackendAccountProfile(),
+          listBackendAddresses(),
+          listBackendFavorites(),
+          listBackendMessageThreads(1, 20),
+          listBackendNotifications(false, 1, 25),
+        ]);
+        if (cancelled) return;
+
+        const mappedProf = mapBackendProfileToFrontend(profDto);
+        setCustomerProfile(mappedProf.profile);
+        setCustomerPreferences(mappedProf.preferences);
+        setAddresses(addrDtos.map(mapBackendAddressToFrontend));
+        setFavoriteIds(favDtos.map((f) => f.productId));
+
+        const threadDetails = await Promise.all(
+          threadPage.items.slice(0, 10).map((t) => getBackendMessageThread(t.id))
+        );
+        if (!cancelled) {
+          setMessageThreads(threadDetails.map(mapBackendThreadToFrontend));
+          if (threadDetails.length > 0) {
+            setActiveMessageThreadId((prev) => prev ?? threadDetails[0].id);
+          }
+        }
+
+        const mappedNotifs = notifRes.items.map(mapBackendNotificationToFrontend);
+        if (!cancelled) {
+          setBackendNotifications(mappedNotifs);
+          setReadNotificationIds(
+            notifRes.items.filter((n) => n.isRead).map((n) => n.id)
+          );
+        }
+      } catch {
+        // Keep current state; user can retry via panel actions
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [backendUser]);
 
   useEffect(() => {
     if (USE_BACKEND_CATALOG) {
@@ -1477,10 +1559,36 @@ export default function App() {
     setMessageThreads((prev) =>
       prev.map((t) => (t.id === threadId ? { ...t, unreadCount: 0 } : t))
     );
+    if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+      void markBackendMessageThreadRead(threadId).catch(() => {});
+      void getBackendMessageThread(threadId)
+        .then((detail) => {
+          const mapped = mapBackendThreadToFrontend(detail);
+          setMessageThreads((prev) =>
+            prev.map((t) => (t.id === threadId ? mapped : t))
+          );
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const handleSendCustomerMessage = useCallback(
     (threadId: string, text: string, attachments: CustomerChatAttachment[]) => {
+      if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+        void replyBackendMessageThread(threadId, text)
+          .then((detail) => {
+            const mapped = mapBackendThreadToFrontend(detail);
+            setMessageThreads((prev) =>
+              prev.map((t) => (t.id === threadId ? mapped : t))
+            );
+            showToast('Mesajınız üreticiye iletildi.');
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : 'Mesaj gönderilemedi.');
+          });
+        return;
+      }
+
       const nowLabel = 'Az önce';
       setMessageThreads((prev) =>
         prev.map((thread) =>
@@ -1721,6 +1829,28 @@ export default function App() {
 
   const handleToggleFavorite = useCallback(
     (product: Product) => {
+      if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+        const exists = favoriteIds.includes(product.id);
+        const op = exists
+          ? removeBackendFavorite(product.id)
+          : addBackendFavorite(product.id);
+        void op
+          .then(() => {
+            setFavoriteIds((prev) =>
+              exists ? prev.filter((id) => id !== product.id) : Array.from(new Set([...prev, product.id]))
+            );
+            showToast(
+              exists
+                ? `“${product.title}” favorilerden çıkarıldı.`
+                : `“${product.title}” favorilerinize eklendi.`
+            );
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : 'Favori işlemi başarısız.');
+          });
+        return;
+      }
+
       setFavoriteIds((prev) => {
         const exists = prev.includes(product.id);
         if (exists) {
@@ -1937,6 +2067,39 @@ export default function App() {
 
   const handleSaveAddress = useCallback(
     (saved: CustomerAddress) => {
+      if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+        const isExisting = addresses.some((a) => a.id === saved.id);
+        const payload = {
+          title: saved.title,
+          recipientName: saved.fullName,
+          phone: saved.phone,
+          city: saved.city,
+          district: saved.district,
+          neighborhood: saved.district,
+          addressLine: saved.addressLine,
+          postalCode: saved.postalCode,
+          isDefaultShipping: Boolean(saved.isDefault),
+          isDefaultBilling: Boolean(saved.isDefaultBilling),
+          addressType: saved.addressType,
+          companyName: saved.companyName,
+          taxOrIdNumber: saved.taxOrIdNumber,
+          taxOffice: saved.taxOffice,
+        };
+        const op = isExisting
+          ? updateBackendAddress(saved.id, payload)
+          : createBackendAddress(payload);
+        void op
+          .then(() => listBackendAddresses())
+          .then((list) => {
+            setAddresses(list.map(mapBackendAddressToFrontend));
+            showToast(`“${saved.title}” adresi kaydedildi.`);
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : 'Adres kaydedilemedi.');
+          });
+        return;
+      }
+
       setAddresses((prev) => {
         const cleaned = prev.map((a) => ({
           ...a,
@@ -1975,6 +2138,19 @@ export default function App() {
 
   const handleDeleteAddress = useCallback(
     (addressId: string) => {
+      if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+        void deleteBackendAddress(addressId)
+          .then(() => listBackendAddresses())
+          .then((list) => {
+            setAddresses(list.map(mapBackendAddressToFrontend));
+            showToast('Kayıtlı adres kaldırıldı.');
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : 'Adres silinemedi.');
+          });
+        return;
+      }
+
       setAddresses((prev) => prev.filter((a) => a.id !== addressId));
       showToast('Kayıtlı adres kaldırıldı.');
     },
@@ -2429,17 +2605,18 @@ export default function App() {
     () => messageThreads.reduce((sum, t) => sum + t.unreadCount, 0),
     [messageThreads]
   );
-  const accountNotifications = useMemo(
-    () =>
-      buildAccountNotifications({
-        orders,
-        messageThreads,
-        followedStores,
-        profile: customerProfile,
-        preferences: customerPreferences,
-      }),
-    [orders, messageThreads, followedStores, customerProfile, customerPreferences]
-  );
+  const accountNotifications = useMemo(() => {
+    if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+      return backendNotifications;
+    }
+    return buildAccountNotifications({
+      orders,
+      messageThreads,
+      followedStores,
+      profile: customerProfile,
+      preferences: customerPreferences,
+    });
+  }, [backendNotifications, orders, messageThreads, followedStores, customerProfile, customerPreferences]);
   const unreadNotificationCount = useMemo(
     () =>
       accountNotifications.filter((n) => !readNotificationIds.includes(n.id))
@@ -2450,9 +2627,15 @@ export default function App() {
     setReadNotificationIds((prev) =>
       prev.includes(notifId) ? prev : [...prev, notifId]
     );
+    if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+      void markBackendNotificationRead(notifId).catch(() => {});
+    }
   }, []);
   const handleMarkAllNotificationsRead = useCallback((allIds: string[]) => {
     setReadNotificationIds((prev) => Array.from(new Set([...prev, ...allIds])));
+    if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+      void markAllBackendNotificationsRead().catch(() => {});
+    }
   }, []);
   const cartTotalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -3381,12 +3564,52 @@ export default function App() {
             learningItems={CRAFT_LEARNING_ITEMS}
             onSelectTab={(tab) => handleOpenAccount(tab)}
             onUpdateProfile={(next) => {
+              if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+                void updateBackendAccountProfile({
+                  fullName: next.fullName,
+                  phone: next.phone,
+                  city: next.city,
+                  birthDate: next.birthDate,
+                  avatarUrl: next.avatarUrl,
+                  bioNote: next.bioNote,
+                  craftInterestsJson: JSON.stringify(next.craftInterests ?? []),
+                })
+                  .then((dto) => {
+                    const mapped = mapBackendProfileToFrontend(dto);
+                    setCustomerProfile(mapped.profile);
+                    showToast('Profil bilgileriniz sunucuya kaydedildi.');
+                  })
+                  .catch((err) => {
+                    showToast(err instanceof Error ? err.message : 'Profil güncellenemedi.');
+                  });
+                return;
+              }
               setCustomerProfile(next);
               showToast('Profil bilgileriniz kaydedildi.');
             }}
             onUpdatePreferences={(next) => {
+              if (USE_BACKEND_ACCOUNT && getInMemoryAccessToken()) {
+                void updateBackendAccountPreferences({
+                  orderUpdates: next.orderUpdates,
+                  editorialNewsletter: next.editorialNewsletter,
+                  workshopInvites: next.workshopInvites,
+                  messageAlerts: next.messageAlerts,
+                  campaignEmails: Boolean(next.campaignEmails),
+                  followedStoreAnnouncements: Boolean(next.followedStoreAnnouncements),
+                  allowArtisanDirectContact: Boolean(next.allowArtisanDirectContact),
+                })
+                  .then((dto) => {
+                    const mapped = mapBackendProfileToFrontend(dto);
+                    setCustomerPreferences(mapped.preferences);
+                    showToast('Hesap tercihleri sunucuda güncellendi.');
+                  })
+                  .catch((err) => {
+                    showToast(err instanceof Error ? err.message : 'Tercihler güncellenemedi.');
+                  });
+                return;
+              }
               setCustomerPreferences(next);
-              showToast('Hesap tercihleri güncellendi.');
+              showToast('Hesap tercihleri güncellenemedi.');
             }}
             onSaveAddress={handleSaveAddress}
             onDeleteAddress={handleDeleteAddress}
