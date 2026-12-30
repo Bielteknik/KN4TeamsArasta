@@ -4,6 +4,14 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 30 Aralık 2026 — PHASE 09.5.1: Platform Genel Entegrasyon, Güvenlik ve Regresyon Denetimi
+
+- **21 Modüllü Envanter:** Authentication, RBAC, Store, Catalog, Product/Variant/Stock, Cart, Checkout, Orders, After-Sales, Admin CMS, Admin Media, Finance Ledger, Vendor Payout ve Reconciliation modüllerinin backend + DB bağlantıları doğrulandı; Public CMS vitrin bağlaması, `VendorFinanceView` backend bağlantısı, canlı S3/SMTP/iyzico/PayTR/banka kimlik bilgileri ve müşteri hesap yan modülleri (adres/bildirim/arama) açık eksikler olarak belgelendi.
+- **Regresyon Testleri:** `Arasta.UnitTests` **25/25**, gerçek PostgreSQL üzerinde `Arasta.IntegrationTests` **17/17**, `tsc --noEmit` + `next build` hatasız ve Playwright `admin-cms-media-finance.spec.ts` **1 passed (14.3s)** olarak tamamlandı.
+- **Rapor:** [ARASTA_PHASE_09_5_1_PLATFORM_AUDIT_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_5_1_PLATFORM_AUDIT_REPORT.md)
+
+---
+
 ## 30 Aralık 2026 — PHASE 09.4.4: CMS, Medya ve Finans Yönetim Merkezi Entegrasyonu Tamamlandı
 
 - **Servis Katmanı:** [apiClient.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/apiClient.ts) içine 20s timeout, `FormData` desteği ve `401` single-flight `/auth/refresh` yenileme eklendi; [cmsApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/cmsApi.ts), [mediaApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/mediaApi.ts) ve [financeApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/financeApi.ts) oluşturuldu.
