@@ -65,6 +65,9 @@ interface CraftLearningPageProps {
   onAddToCart: (product: Product) => void;
   onOpenStoriesHub: () => void;
   onOpenAccount?: () => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onStartLearning?: (itemId: string) => void;
   onToggleLearningStep?: (
     itemId: string,
@@ -135,6 +138,9 @@ export const CraftLearningPage: React.FC<CraftLearningPageProps> = ({
   onAddToCart,
   onOpenStoriesHub,
   onOpenAccount,
+  isLoading = false,
+  error = null,
+  onRetry,
   onStartLearning,
   onToggleLearningStep,
   onSetLastLearningSection,
@@ -715,6 +721,37 @@ export const CraftLearningPage: React.FC<CraftLearningPageProps> = ({
   );
 
   // 3. MAIN HUB VIEW (/ogrenme)
+  if (items.length === 0 && (isLoading || error)) {
+    return (
+      <div className="bg-[var(--theme-background)] min-h-screen py-12 px-4 sm:px-6 lg:px-10">
+        <div className="max-w-3xl mx-auto bg-[var(--theme-surface)] border border-[var(--theme-border)] rounded-[8px] p-6 space-y-3 text-center">
+          <p className="text-sm font-bold text-[var(--theme-text)]">
+            {isLoading ? 'Atölye ve öğrenme rehberleri yükleniyor...' : 'Atölye içerikleri yüklenemedi'}
+          </p>
+          {error && <p className="text-xs text-[#991B1B]">{error}</p>}
+          <div className="flex justify-center gap-2 pt-2">
+            {error && onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-4 py-2 rounded-[8px] bg-[var(--theme-accent)] text-white text-xs font-semibold"
+              >
+                Tekrar Dene
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="px-4 py-2 rounded-[8px] border border-[var(--theme-border)] text-xs font-semibold"
+            >
+              Ana Sayfaya Dön
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-[var(--theme-background)] min-h-screen">
       {/* Opening Showcase: ARASTA Atölyeler + Featured Master + Featured Technique */}

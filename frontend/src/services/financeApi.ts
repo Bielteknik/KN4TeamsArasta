@@ -200,3 +200,30 @@ export function listAdminFinanceLedger(params: {
   qs.set('pageSize', String(params.pageSize ?? 25));
   return apiGet<PagedApiResponse<BackendFinanceLedgerEntryDto>>(`/admin/finance/ledger?${qs.toString()}`);
 }
+
+export interface BackendVendorFinanceSummaryDto {
+  vendorId: string;
+  totalGrossSalesKurus: number;
+  totalCommissionKurus: number;
+  totalRefundAmountKurus: number;
+  pendingNetPayableKurus: number;
+  paidNetPayableKurus: number;
+  payoutCount: number;
+}
+
+export function getVendorFinanceSummary(): Promise<BackendVendorFinanceSummaryDto> {
+  return apiGet<BackendVendorFinanceSummaryDto>('/vendor/finance/summary');
+}
+
+export function listVendorFinancePayouts(
+  page = 1,
+  pageSize = 20
+): Promise<PagedApiResponse<BackendVendorPayoutSummaryDto>> {
+  return apiGet<PagedApiResponse<BackendVendorPayoutSummaryDto>>(
+    `/vendor/finance/payouts?page=${page}&pageSize=${pageSize}`
+  );
+}
+
+export function getVendorFinancePayoutById(id: string): Promise<BackendVendorPayoutDetailDto> {
+  return apiGet<BackendVendorPayoutDetailDto>(`/vendor/finance/payouts/${id}`);
+}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, IMAGES } from '../data/mallData';
 import { USE_BACKEND_CATALOG } from '../services/catalogApi';
+import { USE_BACKEND_CMS } from '../services/cmsApi';
 import { CategoryItem, CategorySlug, Product } from '../types/mall';
 
 export type HeroSlideKind = 'photo' | 'video' | 'collection' | 'workshop';
@@ -105,6 +106,9 @@ interface HeroSectionProps {
   onSelectProduct?: (product: Product) => void;
   onOpenStore?: (storeId: string) => void;
   allProducts?: Product[];
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -112,7 +116,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   storeCount,
   categories,
   spotlightProduct,
-  slides = DEFAULT_HERO_SLIDES,
+  slides: slidesProp,
   autoPlayIntervalMs = 6500,
   onExploreProducts,
   onExploreCollections,
@@ -120,7 +124,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onSelectProduct,
   onOpenStore,
   allProducts = [],
+  isLoading = false,
+  error = null,
+  onRetry,
 }) => {
+  const slides = slidesProp ?? (USE_BACKEND_CMS ? [] : DEFAULT_HERO_SLIDES);
   const [activeIndex, setActiveIndex] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isAutoPaused, setIsAutoPaused] = useState(false);
@@ -222,6 +230,53 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     }
     setIsAutoPaused((prev) => !prev);
   };
+
+  if (slides.length === 0) {
+    return (
+      <section
+        id="hero"
+        className="bg-[#1C2E25] text-white border-b border-[var(--theme-border)] py-14 px-4 sm:px-6 lg:px-10"
+      >
+        <div className="max-w-5xl mx-auto rounded-[8px] border border-white/15 bg-[#131C16] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#CBD5E1]">
+              ARASTA · DİJİTAL ZANAAT ÇARŞISI
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold">
+              {isLoading
+                ? 'Vitrin içerikleri yükleniyor...'
+                : error
+                  ? 'Vitrin içerikleri yüklenemedi'
+                  : 'Henüz yayınlanmış ana sayfa vitrin içeriği bulunmuyor'}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#CBD5E1]">
+              {error
+                ? error
+                : 'Yönetim merkezinden yayınlanan ana sayfa CMS içerikleri burada otomatik olarak görüntülenir.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {error && onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-4 py-2 rounded-[8px] bg-white text-[#131C16] text-xs font-bold"
+              >
+                Tekrar Dene
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onExploreProducts}
+              className="px-4 py-2 rounded-[8px] border border-white/30 text-white text-xs font-semibold"
+            >
+              Ürünleri Keşfet
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

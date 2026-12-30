@@ -23,6 +23,7 @@ import {
 } from '../types/mall';
 import { STORY_CATEGORIES } from '../data/editorialData';
 import { ARTISAN_STORES, PRODUCTS } from '../data/mallData';
+import { USE_BACKEND_CATALOG } from '../services/catalogApi';
 import { MediaFrame } from './MediaFrame';
 
 interface StoriesHubPageProps {
@@ -30,6 +31,9 @@ interface StoriesHubPageProps {
   stores?: ArtisanStore[];
   products?: Product[];
   initialCategory?: string | null;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onOpenStory: (slug: string) => void;
   onOpenStore?: (storeId: string) => void;
   onSelectProduct?: (product: Product) => void;
@@ -74,9 +78,12 @@ function getPopularityRank(story: EditorialStory, fallbackIdx: number): number {
 
 export const StoriesHubPage: React.FC<StoriesHubPageProps> = ({
   stories,
-  stores = ARTISAN_STORES,
-  products = PRODUCTS,
+  stores = USE_BACKEND_CATALOG ? [] : ARTISAN_STORES,
+  products = USE_BACKEND_CATALOG ? [] : PRODUCTS,
   initialCategory = null,
+  isLoading = false,
+  error = null,
+  onRetry,
   onOpenStory,
   onOpenStore,
   onSelectProduct,
@@ -583,6 +590,37 @@ export const StoriesHubPage: React.FC<StoriesHubPageProps> = ({
       </div>
     </div>
   );
+
+  if (stories.length === 0 && (isLoading || error)) {
+    return (
+      <div className="bg-[var(--theme-background)] min-h-screen py-12 px-4 sm:px-6 lg:px-10">
+        <div className="max-w-3xl mx-auto bg-[var(--theme-surface)] border border-[var(--theme-border)] rounded-[8px] p-6 space-y-3 text-center">
+          <p className="text-sm font-bold text-[var(--theme-text)]">
+            {isLoading ? 'Hikâyeler ve editoryal içerikler yükleniyor...' : 'İçerikler yüklenemedi'}
+          </p>
+          {error && <p className="text-xs text-[#991B1B]">{error}</p>}
+          <div className="flex justify-center gap-2 pt-2">
+            {error && onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-4 py-2 rounded-[8px] bg-[var(--theme-accent)] text-white text-xs font-semibold"
+              >
+                Tekrar Dene
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="px-4 py-2 rounded-[8px] border border-[var(--theme-border)] text-xs font-semibold"
+            >
+              Ana Sayfaya Dön
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[var(--theme-background)] min-h-screen">

@@ -28,6 +28,15 @@ import {
   mapBackendStoreToFrontend,
 } from './services/catalogApi';
 import {
+  USE_BACKEND_CMS,
+  PublicContentItemDto,
+  listPublicCmsContent,
+  mapPublicCmsToEditorialStory,
+  mapPublicCmsToLearningItem,
+  resolveCmsMediaUrl,
+  safeParseJsonRecord,
+} from './services/cmsApi';
+import {
   BackendCartDto,
   TR_STATUS_TO_BACKEND,
   USE_BACKEND_COMMERCE,
@@ -298,6 +307,32 @@ export default function App() {
   const [productDetailLoading, setProductDetailLoading] = useState(false);
   const [productDetailError, setProductDetailError] = useState<string | null>(null);
   const [backendUser, setBackendUser] = useState<BackendAuthenticatedUser | null>(null);
+  const [backendCmsItems, setBackendCmsItems] = useState<PublicContentItemDto[]>([]);
+  const [cmsStatus, setCmsStatus] = useState<'idle' | 'loading' | 'error' | 'success'>(
+    () => (USE_BACKEND_CMS ? 'loading' : 'success')
+  );
+  const [cmsError, setCmsError] = useState<string | null>(null);
+
+  const loadPublicCms = useCallback(async () => {
+    if (!USE_BACKEND_CMS) return;
+    setCmsStatus('loading');
+    setCmsError(null);
+    try {
+      const res = await listPublicCmsContent({ page: 1, pageSize: 100 });
+      setBackendCmsItems(res.items);
+      setCmsStatus('success');
+    } catch (err) {
+      setBackendCmsItems([]);
+      setCmsStatus('error');
+      setCmsError(
+        err instanceof Error ? err.message : 'CMS içerikleri sunucudan alınamadı.'
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPublicCms();
+  }, [loadPublicCms]);
 
   const loadBackendCatalog = useCallback(async () => {
     if (!USE_BACKEND_CATALOG) return;
@@ -761,15 +796,41 @@ export default function App() {
     );
   }, [route, stores]);
 
-  const publishedEditorialStories = useMemo(
-    () => derivePublishedEditorialStories(EDITORIAL_STORIES, adminCmsContent),
-    [adminCmsContent]
-  );
+  const publishedEditorialStories = useMemo(() => {
+    if (USE_BACKEND_CMS) {
+      return backendCmsItems
+        .filter((i) => i.contentType === 'Story' || i.contentType === 'Editorial')
+        .map(mapPublicCmsToEditorialStory);
+    }
+    return derivePublishedEditorialStories(EDITORIAL_STORIES, adminCmsContent);
+  }, [adminCmsContent, backendCmsItems]);
 
-  const publishedLearningItems = useMemo(
-    () => derivePublishedLearningItems(CRAFT_LEARNING_ITEMS, adminCmsContent),
-    [adminCmsContent]
-  );
+  const publishedLearningItems = useMemo(() => {
+    if (USE_BACKEND_CMS) {
+      return backendCmsItems
+        .filter((i) => i.contentType === 'Workshop')
+        .map(mapPublicCmsToLearningItem);
+    }
+    return derivePublishedLearningItems(CRAFT_LEARNING_ITEMS, adminCmsContent);
+  }, [adminCmsContent, backendCmsItems]);
+
+  const backendHeroSlides = useMemo(() => {
+    if (!USE_BACKEND_CMS) return undefined;
+    return backendCmsItems
+      .filter((i) => i.contentType === 'HomeContent')
+      .map((i) => {
+        const meta = safeParseJsonRecord(i.metadataJson);
+        return {
+          id: i.id,
+          kind: 'photo' as const,
+          badge: typeof meta.badge === 'string' ? meta.badge : i.category || 'ARASTA VİTRİN',
+          title: i.title,
+          description: i.summary || i.content,
+          image: resolveCmsMediaUrl(i.coverImageId),
+          alt: i.title,
+        };
+      });
+  }, [backendCmsItems]);
 
   const activeStory = useMemo(() => {
     if (route.page !== 'story') return null;
@@ -3246,6 +3307,9 @@ export default function App() {
             stores={stores}
             products={products}
             initialCategory={storiesInitialCategory}
+            isLoading={USE_BACKEND_CMS && cmsStatus === 'loading'}
+            error={USE_BACKEND_CMS ? cmsError : null}
+            onRetry={() => void loadPublicCms()}
             onOpenStory={handleOpenStory}
             onOpenStore={handleOpenStore}
             onSelectProduct={handleOpenProduct}
@@ -3284,6 +3348,9 @@ export default function App() {
             onAddToCart={handleAddToCart}
             onOpenStoriesHub={() => handleOpenStoriesHub()}
             onOpenAccount={() => handleOpenAccount('ozet')}
+            isLoading={USE_BACKEND_CMS && cmsStatus === 'loading'}
+            error={USE_BACKEND_CMS ? cmsError : null}
+            onRetry={() => void loadPublicCms()}
             onStartLearning={handleStartLearning}
             onToggleLearningStep={handleToggleLearningStep}
             onSetLastLearningSection={handleSetLastLearningSection}
@@ -3601,6 +3668,10 @@ export default function App() {
             productCount={products.length}
             storeCount={stores.length}
             categories={categories}
+            slides={backendHeroSlides}
+            isLoading={USE_BACKEND_CMS && cmsStatus === 'loading'}
+            error={USE_BACKEND_CMS ? cmsError : null}
+            onRetry={() => void loadPublicCms()}
             spotlightProduct={
               products.find((p) => p.id === 'prod-kadin-1') ?? products[0]
             }

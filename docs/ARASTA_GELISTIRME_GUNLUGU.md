@@ -4,6 +4,15 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 30 Aralık 2026 — PHASE 09.5.2: Public CMS, Vitrin ve Üretici Finans Entegrasyonu Tamamlandı
+
+- **Public CMS & Vitrin:** [cmsApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/cmsApi.ts) içine `USE_BACKEND_CMS`, `listPublicCmsContent`, `listPublicCmsPages` ve güvenli JSON/DTO eşleyicileri eklendi. [App.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/App.tsx), [HeroSection.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/HeroSection.tsx), [StoriesHubPage.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/StoriesHubPage.tsx) ve [CraftLearningPage.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/CraftLearningPage.tsx) yalnızca `Published` içerikleri gösterecek şekilde bağlandı; sessiz demo fallback kaldırıldı.
+- **Üretici Finans:** [financeApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/financeApi.ts) ve [VendorFinanceBackendPanel.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/vendor/VendorFinanceBackendPanel.tsx) üzerinden `/api/v1/vendor/finance/summary`, `/payouts` ve `/payouts/{id}` gerçek backend entegrasyonu tamamlandı.
+- **Build & E2E:** `tsc --noEmit` ve `next build` **0 hata**; Playwright E2E ([public-cms-and-vendor-finance.spec.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/e2e/public-cms-and-vendor-finance.spec.ts)) **1 passed (5.7s)** ile tamamlandı ve test kayıtları (`cms=2, stores=1, vendors=1, cats=1, users=2`) temizlendi.
+- **Rapor:** [ARASTA_PHASE_09_5_2_PUBLIC_CMS_VENDOR_FINANCE_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_5_2_PUBLIC_CMS_VENDOR_FINANCE_REPORT.md)
+
+---
+
 ## 30 Aralık 2026 — PHASE 09.5.1: Platform Genel Entegrasyon, Güvenlik ve Regresyon Denetimi
 
 - **21 Modüllü Envanter:** Authentication, RBAC, Store, Catalog, Product/Variant/Stock, Cart, Checkout, Orders, After-Sales, Admin CMS, Admin Media, Finance Ledger, Vendor Payout ve Reconciliation modüllerinin backend + DB bağlantıları doğrulandı; Public CMS vitrin bağlaması, `VendorFinanceView` backend bağlantısı, canlı S3/SMTP/iyzico/PayTR/banka kimlik bilgileri ve müşteri hesap yan modülleri (adres/bildirim/arama) açık eksikler olarak belgelendi.

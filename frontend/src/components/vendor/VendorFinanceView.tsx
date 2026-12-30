@@ -1,7 +1,9 @@
 import React from 'react';
 import { Download, Wallet, Percent, RotateCcw, TrendingUp, CheckCircle2 } from 'lucide-react';
 import { ArtisanStore, VendorPayoutRecord } from '../../types/mall';
+import { USE_BACKEND_COMMERCE } from '../../services/commerceApi';
 import { formatKurusTRY } from '../../utils/commerce';
+import { VendorFinanceBackendPanel } from './VendorFinanceBackendPanel';
 import { VendorSubOrderRecord } from './vendorUiHelpers';
 
 interface VendorFinanceViewProps {
@@ -17,6 +19,10 @@ export const VendorFinanceView: React.FC<VendorFinanceViewProps> = ({
   payouts,
   onNotify,
 }) => {
+  if (USE_BACKEND_COMMERCE) {
+    return <VendorFinanceBackendPanel store={store} onNotify={onNotify} />;
+  }
+
   // Kuruş-exact live totals across orders + past payout periods
   const activeSalesKurus = vendorOrders.reduce(
     (s, r) => s + r.subOrder.financials.adjustedSubtotalKurus,
