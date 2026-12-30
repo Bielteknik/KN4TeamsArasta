@@ -16,6 +16,7 @@ import {
 } from '../../types/admin';
 import { ArtisanStore, Product } from '../../types/mall';
 import { hasAdminPermission } from '../../utils/adminRbac';
+import { AdminContentBackendView } from './AdminContentBackendView';
 import {
   AdminConfirmModal,
   AdminDataTable,
@@ -90,6 +91,16 @@ export const AdminContentView: React.FC<AdminContentViewProps> = ({
   onTransitionStatus,
   onDeleteContent,
 }) => {
+  if (session.authMode === 'backend_jwt') {
+    return (
+      <AdminContentBackendView
+        session={session}
+        activeSubView={activeSubView}
+        onChangeSubView={onChangeSubView}
+      />
+    );
+  }
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [editorOpen, setEditorOpen] = useState(false);

@@ -4,6 +4,15 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 30 Aralık 2026 — PHASE 09.4.4: CMS, Medya ve Finans Yönetim Merkezi Entegrasyonu Tamamlandı
+
+- **Servis Katmanı:** [apiClient.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/apiClient.ts) içine 20s timeout, `FormData` desteği ve `401` single-flight `/auth/refresh` yenileme eklendi; [cmsApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/cmsApi.ts), [mediaApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/mediaApi.ts) ve [financeApi.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/services/financeApi.ts) oluşturuldu.
+- **Yönetim Ekranları:** [AdminContentBackendView.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/admin/AdminContentBackendView.tsx), [MediaLibraryPanel.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/admin/MediaLibraryPanel.tsx), [MediaPickerModal.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/admin/shared/MediaPickerModal.tsx) ve [AdminFinanceBackendView.tsx](file:///e:/KN4Teams/KN4TeamsArasta/frontend/src/components/admin/AdminFinanceBackendView.tsx) ile `backend_jwt` oturumlarında gerçek backend entegrasyonu devreye alındı; demo oturumları korundu.
+- **Build & E2E:** `tsc --noEmit` ve `next build` hatasız geçti; Playwright E2E ([admin-cms-media-finance.spec.ts](file:///e:/KN4Teams/KN4TeamsArasta/frontend/e2e/admin-cms-media-finance.spec.ts)) **1 passed (10.7s)** ile tamamlandı ve test kayıtları (`cms=1, media=1, rec=1, period=1, users=2`) temizlendi.
+- **Rapor:** [ARASTA_PHASE_09_4_4_ADMIN_BACKEND_INTEGRATION_REPORT.md](file:///e:/KN4Teams/KN4TeamsArasta/docs/ARASTA_PHASE_09_4_4_ADMIN_BACKEND_INTEGRATION_REPORT.md)
+
+---
+
 ## 29 Aralık 2026 — PHASE 09.4.3: Finans, Üretici Hakedişleri ve Mutabakat Altyapısı Tamamlandı
 
 - **Finans Domain & Hesaplama:** `PayoutPeriod`, `VendorPayout`, `VendorPayoutItem`, `FinanceReconciliation`, `VendorPayoutTransitions` ve tam sayı kuruş tabanlı `PayoutCalculator` (`Arasta.Domain/Finance`) eklendi. Yalnızca teslim edilmiş alt siparişler dahil edilip snapshot komisyon ve kısmi iade/komisyon ters kayıtları düşüldü.

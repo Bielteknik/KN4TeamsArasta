@@ -19,6 +19,7 @@ import {
 } from '../../types/admin';
 import { hasAdminPermission } from '../../utils/adminRbac';
 import { formatKurusTRY } from '../../utils/commerce';
+import { AdminFinanceBackendView } from './AdminFinanceBackendView';
 import {
   AdminConfirmModal,
   AdminDataTable,
@@ -65,6 +66,16 @@ export const AdminFinanceView: React.FC<AdminFinanceViewProps> = ({
   onUpdateCommissionRate,
   onApprovePayoutPeriodSimulation,
 }) => {
+  if (session.authMode === 'backend_jwt') {
+    return (
+      <AdminFinanceBackendView
+        session={session}
+        activeSubView={activeSubView}
+        onChangeSubView={onChangeSubView}
+      />
+    );
+  }
+
   const [search, setSearch] = useState('');
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const [rateDraft, setRateDraft] = useState<string>(
