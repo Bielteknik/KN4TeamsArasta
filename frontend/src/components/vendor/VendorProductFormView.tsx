@@ -6,9 +6,16 @@ import {
   X,
   Film,
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  Star,
 } from 'lucide-react';
 import { CATEGORIES } from '../../data/mallData';
 import { CURATED_CRAFT_MEDIA } from '../../data/vendorDemoData';
+import { API_BASE_URL, ArastaApiError } from '../../services/apiClient';
+import { syncBackendProductImages, USE_BACKEND_CATALOG } from '../../services/catalogApi';
+import { BackendMediaAssetDetailDto } from '../../services/mediaApi';
+import { AdminUserSession } from '../../types/admin';
 import {
   ArtisanStore,
   CategorySlug,
@@ -16,10 +23,19 @@ import {
   ProductionType,
 } from '../../types/mall';
 import { MediaFrame } from '../MediaFrame';
+import { MediaPickerModal } from '../admin/shared/MediaPickerModal';
+
+interface ProductImageDraft {
+  src: string;
+  altText: string;
+  mediaAssetId?: string | null;
+  isPrimary: boolean;
+}
 
 interface VendorProductFormViewProps {
   store: ArtisanStore;
   editingProduct: Product | null;
+  adminSession?: AdminUserSession | null;
   onSaveProduct: (product: Product, isEdit: boolean) => void;
   onCancel: () => void;
 }
@@ -35,6 +51,7 @@ const PRODUCTION_TYPES: ProductionType[] = [
 export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
   store,
   editingProduct,
+  adminSession = null,
   onSaveProduct,
   onCancel,
 }) => {
@@ -91,13 +108,44 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
   const [collectionName, setCollectionName] = useState(
     editingProduct?.collectionName || store.collections[0] || 'Atölye Seçkisi'
   );
-  const [selectedImages, setSelectedImages] = useState<string[]>(() => {
+  const [imageItems, setImageItems] = useState<ProductImageDraft[]>(() => {
     if (editingProduct) {
-      const fromGallery = editingProduct.gallery?.map((g) => g.src) || [];
-      return Array.from(new Set([editingProduct.image, ...fromGallery]));
+      const fromGallery = editingProduct.gallery ?? [];
+      if (fromGallery.length > 0) {
+        return fromGallery.map((g, idx) => ({
+          src: g.src,
+          altText: g.caption || editingProduct.title,
+          mediaAssetId: g.mediaAssetId ?? null,
+          isPrimary: idx === 0,
+        }));
+      }
+      if (editingProduct.image) {
+        return [
+          {
+            src: editingProduct.image,
+            altText: editingProduct.title,
+            mediaAssetId: null,
+            isPrimary: true,
+          },
+        ];
+      }
     }
-    return [CURATED_CRAFT_MEDIA[0].src];
+    return USE_BACKEND_CATALOG
+      ? []
+      : [
+          {
+            src: CURATED_CRAFT_MEDIA[0].src,
+            altText: CURATED_CRAFT_MEDIA[0].label,
+            mediaAssetId: null,
+            isPrimary: true,
+          },
+        ];
   });
+  const selectedImages = imageItems.map((i) => i.src);
+  const [imageSavingError, setImageSavingError] = useState<string | null>(null);
+  const [backendMediaModalOpen, setBackendMediaModalOpen] = useState(false);
+  const canUseCentralMediaPicker =
+    USE_BACKEND_CATALOG && adminSession?.authMode === 'backend_jwt';
   const [customImageUrl, setCustomImageUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState(
     editingProduct?.videoUrl || 'Atölye yapım aşaması kısa videosu (01:20)'
@@ -117,11 +165,14 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
   }, [store.id, editingProduct]);
 
   const handleToggleCuratedImage = (src: string) => {
-    setSelectedImages((prev) => {
-      if (prev.includes(src)) {
-        return prev.length > 1 ? prev.filter((s) => s !== src) : prev;
+    setImageItems((prev) => {
+      if (prev.some((i) => i.src === src)) {
+        return prev.length > 1 ? prev.filter((s) => s.src !== src) : prev;
       }
-      return [...prev, src];
+      return [
+        ...prev,
+        { src, altText: title || 'Ürün görseli', mediaAssetId: null, isPrimary: prev.length === 0 },
+      ];
     });
   };
 
@@ -139,8 +190,10 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
     setNewVariant('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    setImageSavingError(null);
     const numericPrice = Number(price);
     const numericStock = Math.max(0, Math.round(Number(stock) || 0));
     const numericDays = Math.max(1, Math.round(Number(deliveryDays) || 4));
@@ -205,11 +258,12 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
       careInfo:
         editingProduct?.careInfo ||
         'Doğal dokusunu korumak için nazik temizlik önerilir.',
-      image: selectedImages[0],
-      gallery: selectedImages.map((src, idx) => ({
-        src,
-        caption: idx === 0 ? title.trim() : `${title.trim()} — Detay ${idx + 1}`,
-        type: idx === 0 ? 'Ana Görünüm' : idx === 1 ? 'Detay' : 'Atölye',
+      image: imageItems[0]?.src || '',
+      gallery: imageItems.map((item, idx) => ({
+        src: item.src,
+        caption: item.altText || title.trim(),
+        type: item.isPrimary || idx === 0 ? 'Ana Görünüm' : idx === 1 ? 'Detay' : 'Atölye',
+        mediaAssetId: item.mediaAssetId ?? null,
       })),
       description:
         description.trim() ||
@@ -223,6 +277,34 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
       listingStatus: numericStock === 0 ? 'Tükendi' : listingStatus,
       isNew: !editingProduct ? true : editingProduct.isNew,
     };
+
+    if (canUseCentralMediaPicker && editingProduct?.id) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        editingProduct.id
+      );
+      if (isUuid) {
+        try {
+          await syncBackendProductImages(
+            editingProduct.id,
+            imageItems.map((item, idx) => ({
+              mediaAssetId: item.mediaAssetId ?? null,
+              url: item.src,
+              altText: item.altText || builtProduct.title,
+              imageType: item.isPrimary ? 'Ana Görünüm' : idx === 1 ? 'Detay' : 'Atölye',
+              displayOrder: idx,
+              isPrimary: item.isPrimary,
+            }))
+          );
+        } catch (err) {
+          setImageSavingError(
+            err instanceof ArastaApiError
+              ? err.message
+              : 'Ürün görselleri backend ile senkronize edilemedi.'
+          );
+          return;
+        }
+      }
+    }
 
     onSaveProduct(builtProduct, Boolean(editingProduct));
   };
@@ -639,40 +721,170 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
                 <ImageIcon className="w-4 h-4 text-[#A58B68]" />
                 <span>Ürün Fotoğrafları</span>
               </h2>
-              <button
-                type="button"
-                onClick={() => setMediaPickerOpen((p) => !p)}
-                className="text-xs font-semibold text-[#A58B68] hover:text-[#20201F]"
-              >
-                {mediaPickerOpen ? 'Kütüphaneyi Kapat' : 'Atölye Galerisinden Seç'}
-              </button>
+              {canUseCentralMediaPicker ? (
+                <button
+                  type="button"
+                  onClick={() => setBackendMediaModalOpen(true)}
+                  className="text-xs font-semibold text-[#A58B68] hover:text-[#20201F]"
+                >
+                  Medya Kütüphanesinden Seç
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setMediaPickerOpen((p) => !p)}
+                  className="text-xs font-semibold text-[#A58B68] hover:text-[#20201F]"
+                >
+                  {mediaPickerOpen ? 'Kütüphaneyi Kapat' : 'Atölye Galerisinden Seç'}
+                </button>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              {selectedImages.map((src, idx) => (
+            {imageSavingError && (
+              <div className="p-2.5 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] text-xs text-[#991B1B]">
+                {imageSavingError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {imageItems.map((item, idx) => (
                 <div
-                  key={`${src}-${idx}`}
-                  className="relative rounded-[6px] overflow-hidden border border-[#D5C6AE] group"
+                  key={`${item.src}-${idx}`}
+                  className="rounded-[6px] overflow-hidden border border-[#D5C6AE] bg-[#F5F0E8]/40 p-2 space-y-2"
                 >
-                  <MediaFrame src={src} alt={`Görsel ${idx + 1}`} className="aspect-[4/3]" />
-                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[4px] bg-[#20201F]/80 text-[#F5F0E8] text-[10px] font-semibold">
-                    {idx === 0 ? 'Kapak' : `#${idx + 1}`}
-                  </span>
-                  {selectedImages.length > 1 && (
+                  <div className="relative rounded-[6px] overflow-hidden">
+                    <MediaFrame
+                      src={item.src}
+                      alt={item.altText || `Görsel ${idx + 1}`}
+                      className="aspect-[4/3]"
+                    />
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[4px] bg-[#20201F]/80 text-[#F5F0E8] text-[10px] font-semibold">
+                      {item.isPrimary ? 'Kapak' : `#${idx + 1}`}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
-                        setSelectedImages((prev) => prev.filter((_, i) => i !== idx))
+                        setImageItems((prev) => {
+                          const next = prev.filter((_, i) => i !== idx);
+                          if (next.length > 0 && !next.some((x) => x.isPrimary)) {
+                            next[0] = { ...next[0], isPrimary: true };
+                          }
+                          return next;
+                        })
                       }
                       aria-label="Görseli kaldır"
                       className="absolute top-1.5 right-1.5 w-6 h-6 rounded-[4px] bg-[#20201F]/80 text-[#F5F0E8] flex items-center justify-center hover:bg-[#B91C1C]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                  </div>
+                  <input
+                    type="text"
+                    value={item.altText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setImageItems((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, altText: val } : x))
+                      );
+                    }}
+                    placeholder="Alternatif metin (alt text)..."
+                    className="w-full px-2 py-1 rounded-[4px] border border-[#D5C6AE] bg-[#FFFDF9] text-[11px] text-[#20201F]"
+                  />
+                  <div className="flex items-center justify-between gap-1">
+                    <button
+                      type="button"
+                      disabled={item.isPrimary}
+                      onClick={() =>
+                        setImageItems((prev) =>
+                          prev.map((x, i) => ({ ...x, isPrimary: i === idx }))
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#D5C6AE] text-[10px] font-semibold disabled:opacity-50"
+                    >
+                      <Star className="w-3 h-3" />
+                      <span>{item.isPrimary ? 'Kapak Görseli' : 'Kapak Yap'}</span>
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        aria-label="Yukarı taşı"
+                        onClick={() =>
+                          setImageItems((prev) => {
+                            if (idx === 0) return prev;
+                            const copy = [...prev];
+                            [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                            return copy;
+                          })
+                        }
+                        className="p-1 rounded-[4px] border border-[#D5C6AE] disabled:opacity-40"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === imageItems.length - 1}
+                        aria-label="Aşağı taşı"
+                        onClick={() =>
+                          setImageItems((prev) => {
+                            if (idx >= prev.length - 1) return prev;
+                            const copy = [...prev];
+                            [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                            return copy;
+                          })
+                        }
+                        className="p-1 rounded-[4px] border border-[#D5C6AE] disabled:opacity-40"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
+
+            {canUseCentralMediaPicker && adminSession && (
+              <MediaPickerModal
+                open={backendMediaModalOpen}
+                session={adminSession}
+                multiple
+                initialSelectedIds={imageItems
+                  .map((i) => i.mediaAssetId)
+                  .filter((id): id is string => Boolean(id))}
+                title="Ürün Görselleri Seç"
+                onClose={() => setBackendMediaModalOpen(false)}
+                onSelect={(asset: BackendMediaAssetDetailDto) => {
+                  const url =
+                    asset.downloadUrl ||
+                    `${API_BASE_URL}/public/media/file?key=${encodeURIComponent(asset.storageKey)}`;
+                  setImageItems((prev) => [
+                    ...prev,
+                    {
+                      src: url,
+                      altText: asset.altText || asset.title || title,
+                      mediaAssetId: asset.id,
+                      isPrimary: prev.length === 0,
+                    },
+                  ]);
+                }}
+                onSelectMultiple={(assets: BackendMediaAssetDetailDto[]) => {
+                  setImageItems((prev) => {
+                    const existingIds = new Set(prev.map((p) => p.mediaAssetId).filter(Boolean));
+                    const additions = assets
+                      .filter((a) => !existingIds.has(a.id))
+                      .map((a, idx) => ({
+                        src:
+                          a.downloadUrl ||
+                          `${API_BASE_URL}/public/media/file?key=${encodeURIComponent(a.storageKey)}`,
+                        altText: a.altText || a.title || title,
+                        mediaAssetId: a.id,
+                        isPrimary: prev.length === 0 && idx === 0,
+                      }));
+                    return [...prev, ...additions];
+                  });
+                }}
+              />
+            )}
 
             {mediaPickerOpen && (
               <div className="p-3 rounded-[6px] bg-[#F5F0E8] border border-[#D5C6AE] max-h-56 overflow-y-auto space-y-2">
@@ -719,7 +931,10 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
                 onClick={() => {
                   const u = customImageUrl.trim();
                   if (!u) return;
-                  setSelectedImages((prev) => [...prev, u]);
+                  setImageItems((prev) => [
+                    ...prev,
+                    { src: u, altText: title || 'Ürün görseli', mediaAssetId: null, isPrimary: prev.length === 0 },
+                  ]);
                   setCustomImageUrl('');
                 }}
                 className="px-2.5 py-1.5 rounded-[6px] border border-[#20201F] text-xs font-semibold text-[#20201F]"

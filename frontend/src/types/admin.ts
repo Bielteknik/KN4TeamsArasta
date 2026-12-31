@@ -363,6 +363,10 @@ export interface AdminCollectionRecord extends Collection {
   showcaseOrder: number;
   seasonalTag?: string;
   isActive: boolean;
+  coverMediaAssetId?: string | null;
+  cardImage?: string;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string;
 }
 
 // ============================================================

@@ -4,6 +4,20 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 31 Aralık 2026 — PHASE 09.5.5: Medya Yönetimi, MediaPicker ve Ürün Görseli Entegrasyonu Tamamlandı
+
+- **Backend Medya & Katalog Senkronizasyonu:** `Collection` modeline `CoverMediaAssetId`, `CardImageUrl`, `CardMediaAssetId`, `CoverAltText` eklendi (`20261231071857_AddCollectionMediaReferences` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `ProductsController` içine `PUT /api/v1/products/{id}/images`, `CollectionsController` içine medya doğrulama/kullanım senkronizasyonu, `AdminMediaController` içine `DELETE` desteği ve koleksiyon referans koruması (`422 media-in-use`) eklendi.
+- **Frontend MediaPicker & Form Entegrasyonları:** `MediaLibraryPanel.tsx` ve `MediaPickerModal.tsx` tekli/çoklu seçim, canlı önizleme ve `z-[80]` katman düzeltmesiyle güncellendi. `VendorProductFormView.tsx` (çoklu görsel, kapak seçimi, sıralama, alt text, `syncBackendProductImages`) ve `AdminBazaarCollectionsView.tsx` (kapak/kart medya seçimi, alt text, backend koleksiyon kaydı) entegre edildi.
+- **Açık Sınırlar:** Görsel dönüştürme pipeline'ı (WebP/AVIF resize) ve üretim S3 kimlik bilgileri henüz yapılandırılmamıştır; yalnızca `Original` varyant `IsGenerated=true` olarak işaretlenir.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **32/32 geçti**
+  - `MediaCatalogRealIntegrationTests` (gerçek PostgreSQL): **1/1 geçti**
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/media-management.spec.ts`): **1/1 geçti** (`5.0s`, `390x844` mobil responsive dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_5_MEDIA_MANAGEMENT_REPORT.md`
+
+---
+
 ## 30 Aralık 2026 — PHASE 09.5.4: Gerçek Arama, Keşif ve Arama Altyapısı Tamamlandı
 
 - **Backend Arama & Normalizasyon:** `Arasta.Domain/Search/` altında `SearchHistoryRecord`, `SearchQueryStat`, Türkçe karakter normalizasyonu (`I/İ/ı/i`), yazım hatası toleransı (`LevenshteinDistance`) ve sorgu doğrulama eklendi. `ISearchEngineService` soyutlaması ve `PostgresSearchEngineService` oluşturuldu.

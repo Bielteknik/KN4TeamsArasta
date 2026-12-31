@@ -158,6 +158,7 @@ export interface ProductGalleryItem {
   caption: string;
   type: 'Ana Görünüm' | 'Detay' | 'Atölye' | 'Ambalaj';
   framing?: 'full' | 'detail-center' | 'detail-top' | 'detail-corner';
+  mediaAssetId?: string | null;
 }
 
 export interface ProductReview {

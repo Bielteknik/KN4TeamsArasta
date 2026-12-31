@@ -7,6 +7,7 @@ using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Common;
 using Arasta.Domain.Identity;
+using Arasta.Domain.Media;
 using Arasta.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -99,6 +100,23 @@ public sealed class CollectionsController(
                 "Slug kullanımda", $"'{slug}' slug değerine sahip bir koleksiyon zaten mevcut.", "business-rule-violation");
         }
 
+        var (coverAsset, coverError) = await ValidateAssetAsync(request.CoverMediaAssetId, cancellationToken);
+        if (coverError is not null) return coverError;
+        var (cardAsset, cardError) = await ValidateAssetAsync(request.CardMediaAssetId, cancellationToken);
+        if (cardError is not null) return cardError;
+
+        var coverUrl = !string.IsNullOrWhiteSpace(request.CoverImageUrl)
+            ? request.CoverImageUrl.Trim()
+            : coverAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(coverAsset.StorageKey)}"
+                : string.Empty;
+
+        var cardUrl = !string.IsNullOrWhiteSpace(request.CardImageUrl)
+            ? request.CardImageUrl.Trim()
+            : cardAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(cardAsset.StorageKey)}"
+                : string.Empty;
+
         var col = new Collection
         {
             Id = Guid.NewGuid(),
@@ -107,7 +125,11 @@ public sealed class CollectionsController(
             Title = request.Title.Trim(),
             Subtitle = request.Subtitle?.Trim() ?? string.Empty,
             CuratorNote = request.CuratorNote?.Trim() ?? string.Empty,
-            CoverImageUrl = request.CoverImageUrl?.Trim() ?? string.Empty,
+            CoverImageUrl = coverUrl,
+            CoverMediaAssetId = coverAsset?.Id,
+            CardImageUrl = cardUrl,
+            CardMediaAssetId = cardAsset?.Id,
+            CoverAltText = (request.CoverAltText ?? coverAsset?.AltText ?? request.Title).Trim(),
             Season = request.Season?.Trim() ?? string.Empty,
             IsEditorPick = request.IsEditorPick,
             IsFeaturedHome = request.IsFeaturedHome,
@@ -119,6 +141,7 @@ public sealed class CollectionsController(
         };
 
         dbContext.Collections.Add(col);
+        await SyncCollectionMediaUsageAsync(col.Id, coverAsset?.Id, cardAsset?.Id, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await WriteAuditAsync("create", col.Id.ToString(), null, $"{{\"slug\":\"{col.Slug}\",\"title\":\"{col.Title}\"}}", cancellationToken);
@@ -141,10 +164,27 @@ public sealed class CollectionsController(
                 "Koleksiyon bulunamadı", "Güncellenecek koleksiyon bulunamadı.", "not-found");
         }
 
+        var (coverAsset, coverError) = await ValidateAssetAsync(request.CoverMediaAssetId, cancellationToken);
+        if (coverError is not null) return coverError;
+        var (cardAsset, cardError) = await ValidateAssetAsync(request.CardMediaAssetId, cancellationToken);
+        if (cardError is not null) return cardError;
+
         col.Title = request.Title.Trim();
         col.Subtitle = request.Subtitle?.Trim() ?? string.Empty;
         col.CuratorNote = request.CuratorNote?.Trim() ?? string.Empty;
-        col.CoverImageUrl = request.CoverImageUrl?.Trim() ?? string.Empty;
+        col.CoverImageUrl = !string.IsNullOrWhiteSpace(request.CoverImageUrl)
+            ? request.CoverImageUrl.Trim()
+            : coverAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(coverAsset.StorageKey)}"
+                : string.Empty;
+        col.CoverMediaAssetId = request.CoverMediaAssetId;
+        col.CardImageUrl = !string.IsNullOrWhiteSpace(request.CardImageUrl)
+            ? request.CardImageUrl.Trim()
+            : cardAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(cardAsset.StorageKey)}"
+                : string.Empty;
+        col.CardMediaAssetId = request.CardMediaAssetId;
+        col.CoverAltText = (request.CoverAltText ?? coverAsset?.AltText ?? col.Title).Trim();
         col.Season = request.Season?.Trim() ?? string.Empty;
         col.IsEditorPick = request.IsEditorPick;
         col.IsFeaturedHome = request.IsFeaturedHome;
@@ -153,6 +193,7 @@ public sealed class CollectionsController(
         col.IsPublished = request.IsPublished;
         col.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
+        await SyncCollectionMediaUsageAsync(col.Id, col.CoverMediaAssetId, col.CardMediaAssetId, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("edit", col.Id.ToString(), null, $"{{\"isPublished\":{col.IsPublished.ToString().ToLowerInvariant()}}}", cancellationToken);
 
@@ -230,6 +271,65 @@ public sealed class CollectionsController(
             cancellationToken);
     }
 
+    private async Task<(MediaAsset? Asset, IActionResult? Error)> ValidateAssetAsync(
+        Guid? assetId,
+        CancellationToken cancellationToken)
+    {
+        if (!assetId.HasValue) return (null, null);
+        var asset = await dbContext.MediaAssets.FirstOrDefaultAsync(a => a.Id == assetId.Value, cancellationToken);
+        if (asset is null)
+        {
+            return (null, ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Medya bulunamadı", $"'{assetId.Value}' kimliğine sahip medya kaydı bulunamadı.", "not-found"));
+        }
+        if (asset.Status == MediaAssetStatus.Archived)
+        {
+            return (null, ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Arşivli medya kullanılamaz", $"'{asset.Title}' medyası arşivlenmiş olduğu için koleksiyona bağlanamaz.", "business-rule-violation"));
+        }
+        return (asset, null);
+    }
+
+    private async Task SyncCollectionMediaUsageAsync(
+        Guid collectionId,
+        Guid? coverMediaAssetId,
+        Guid? cardMediaAssetId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.MediaUsages
+            .Where(u => u.TargetType == MediaUsageTargetType.CollectionCover && u.TargetId == collectionId)
+            .ToListAsync(cancellationToken);
+        dbContext.MediaUsages.RemoveRange(existing);
+
+        var now = DateTimeOffset.UtcNow;
+        if (coverMediaAssetId.HasValue)
+        {
+            dbContext.MediaUsages.Add(new MediaUsage
+            {
+                Id = Guid.NewGuid(),
+                MediaAssetId = coverMediaAssetId.Value,
+                TargetType = MediaUsageTargetType.CollectionCover,
+                TargetId = collectionId,
+                FieldName = "coverImage",
+                CreatedAtUtc = now
+            });
+        }
+        if (cardMediaAssetId.HasValue)
+        {
+            dbContext.MediaUsages.Add(new MediaUsage
+            {
+                Id = Guid.NewGuid(),
+                MediaAssetId = cardMediaAssetId.Value,
+                TargetType = MediaUsageTargetType.CollectionCover,
+                TargetId = collectionId,
+                FieldName = "cardImage",
+                CreatedAtUtc = now
+            });
+        }
+    }
+
     private static CollectionDto MapDto(Collection c) => new(
         c.Id, c.StoreId, c.Slug, c.Title, c.Subtitle, c.CuratorNote,
         c.CoverImageUrl, c.Season, c.IsEditorPick, c.IsFeaturedHome,
@@ -243,5 +343,6 @@ public sealed class CollectionsController(
                 cp.Product?.PriceKurus ?? 0,
                 cp.SortOrder))
             .ToList(),
-        c.CreatedAtUtc, c.UpdatedAtUtc);
+        c.CreatedAtUtc, c.UpdatedAtUtc,
+        c.CoverMediaAssetId, c.CardImageUrl, c.CardMediaAssetId, c.CoverAltText);
 }

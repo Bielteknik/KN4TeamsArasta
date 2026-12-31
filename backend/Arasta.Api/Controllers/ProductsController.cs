@@ -5,6 +5,7 @@ using Arasta.Application.Catalog;
 using Arasta.Application.Storage;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Common;
+using Arasta.Domain.Media;
 using Arasta.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -579,6 +580,132 @@ public sealed class ProductsController(
         return Ok(storageResult);
     }
 
+    [HttpPut("{id:guid}/images")]
+    [Authorize]
+    public async Task<IActionResult> SyncImages(
+        Guid id,
+        [FromBody] SyncProductImagesRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 401, ApiErrorCodes.Unauthorized,
+                "Yetkisiz", "Kullanıcı kimliği doğrulanamadı.", "unauthorized");
+        }
+
+        var product = await dbContext.Products
+            .Include(p => p.Store).ThenInclude(s => s.Vendor)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+        if (product is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Ürün bulunamadı", "Ürün bulunamadı.", "not-found");
+        }
+
+        var isAdmin = string.Equals(User.FindFirstValue("user_type"), "Admin", StringComparison.OrdinalIgnoreCase);
+        if (!isAdmin && product.Store.Vendor.UserId != userId)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 403, ApiErrorCodes.Forbidden,
+                "Sahiplik ihlali", "Yalnızca kendi ürününüzün görsellerini güncelleyebilirsiniz.", "forbidden");
+        }
+
+        var items = request.Images ?? [];
+        var assetIds = items
+            .Where(i => i.MediaAssetId.HasValue)
+            .Select(i => i.MediaAssetId!.Value)
+            .Distinct()
+            .ToList();
+
+        var assetsById = assetIds.Count == 0
+            ? new Dictionary<Guid, MediaAsset>()
+            : await dbContext.MediaAssets
+                .Where(a => assetIds.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id, cancellationToken);
+
+        foreach (var aid in assetIds)
+        {
+            if (!assetsById.TryGetValue(aid, out var asset))
+            {
+                return ApiProblemDetailsHelper.Create(
+                    HttpContext, 404, ApiErrorCodes.NotFound,
+                    "Medya bulunamadı", $"'{aid}' kimliğine sahip medya kaydı bulunamadı.", "not-found");
+            }
+            if (asset.Status == MediaAssetStatus.Archived)
+            {
+                return ApiProblemDetailsHelper.Create(
+                    HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                    "Arşivli medya kullanılamaz", $"'{asset.Title}' medyası arşivlenmiş olduğu için ürüne bağlanamaz.", "business-rule-violation");
+            }
+        }
+
+        dbContext.ProductImages.RemoveRange(product.Images);
+
+        var hasPrimary = items.Any(i => i.IsPrimary);
+        var now = DateTimeOffset.UtcNow;
+        var ordered = items.OrderBy(i => i.DisplayOrder).ToList();
+        for (var idx = 0; idx < ordered.Count; idx++)
+        {
+            var item = ordered[idx];
+            MediaAsset? asset = item.MediaAssetId.HasValue ? assetsById[item.MediaAssetId.Value] : null;
+            var resolvedUrl = !string.IsNullOrWhiteSpace(item.Url)
+                ? item.Url.Trim()
+                : asset is not null
+                    ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(asset.StorageKey)}"
+                    : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(resolvedUrl))
+            {
+                return ApiProblemDetailsHelper.Create(
+                    HttpContext, 400, ApiErrorCodes.ValidationError,
+                    "Geçersiz görsel URL", "Her ürün görseli için geçerli bir URL veya medya varlığı gereklidir.", "validation-error");
+            }
+
+            var isPrimary = item.IsPrimary || (!hasPrimary && idx == 0);
+            dbContext.ProductImages.Add(new ProductImage
+            {
+                Id = Guid.NewGuid(),
+                ProductId = product.Id,
+                MediaAssetId = asset?.Id,
+                ObjectKey = asset?.StorageKey ?? string.Empty,
+                Url = resolvedUrl,
+                AltText = (item.AltText ?? asset?.AltText ?? product.Title).Trim(),
+                ImageType = string.IsNullOrWhiteSpace(item.ImageType) ? (isPrimary ? "Ana Görünüm" : "Detay") : item.ImageType.Trim(),
+                DisplayOrder = idx,
+                IsPrimary = isPrimary,
+                CreatedAtUtc = now
+            });
+        }
+
+        var existingUsages = await dbContext.MediaUsages
+            .Where(u => u.TargetType == MediaUsageTargetType.ProductImage && u.TargetId == product.Id)
+            .ToListAsync(cancellationToken);
+        dbContext.MediaUsages.RemoveRange(existingUsages);
+
+        foreach (var aid in assetIds)
+        {
+            dbContext.MediaUsages.Add(new MediaUsage
+            {
+                Id = Guid.NewGuid(),
+                MediaAssetId = aid,
+                TargetType = MediaUsageTargetType.ProductImage,
+                TargetId = product.Id,
+                FieldName = "productImage",
+                CreatedAtUtc = now
+            });
+        }
+
+        product.UpdatedAtUtc = now;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var reloaded = await LoadProductAsync(product.Id, cancellationToken);
+        return Ok(MapDto(reloaded!));
+    }
+
     private Task<Product?> LoadProductAsync(Guid id, CancellationToken cancellationToken)
         => dbContext.Products.AsNoTracking()
             .Include(p => p.Store).ThenInclude(s => s.Vendor)
@@ -610,7 +737,7 @@ public sealed class ProductsController(
             p.ModerationStatus.ToString(), p.IsPublished, p.RejectionReason,
             p.SeoTitle, p.SeoDescription, totalStock,
             p.Images.OrderBy(i => i.DisplayOrder).Select(i => new ProductImageDto(
-                i.Id, i.ObjectKey, i.Url, i.AltText, i.ImageType, i.DisplayOrder, i.IsPrimary)).ToList(),
+                i.Id, i.ObjectKey, i.Url, i.AltText, i.ImageType, i.DisplayOrder, i.IsPrimary, i.MediaAssetId)).ToList(),
             p.Variants.Select(v => new ProductVariantDto(
                 v.Id, v.ProductId, v.Name, v.Sku, v.PriceDeltaKurus, v.OptionsJson, v.IsActive,
                 stockByVariant.GetValueOrDefault(v.Id, 0))).ToList(),

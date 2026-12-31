@@ -9,6 +9,10 @@ public sealed class Collection
     public string Subtitle { get; set; } = string.Empty;
     public string CuratorNote { get; set; } = string.Empty;
     public string CoverImageUrl { get; set; } = string.Empty;
+    public Guid? CoverMediaAssetId { get; set; }
+    public string CardImageUrl { get; set; } = string.Empty;
+    public Guid? CardMediaAssetId { get; set; }
+    public string CoverAltText { get; set; } = string.Empty;
     public string Season { get; set; } = string.Empty;
     public bool IsEditorPick { get; set; }
     public bool IsFeaturedHome { get; set; }

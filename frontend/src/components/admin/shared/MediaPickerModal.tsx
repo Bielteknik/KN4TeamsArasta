@@ -8,21 +8,27 @@ interface MediaPickerModalProps {
   open: boolean;
   session: AdminUserSession;
   title?: string;
+  multiple?: boolean;
+  initialSelectedIds?: string[];
   onClose: () => void;
-  onSelect: (asset: BackendMediaAssetDetailDto) => void;
+  onSelect?: (asset: BackendMediaAssetDetailDto) => void;
+  onSelectMultiple?: (assets: BackendMediaAssetDetailDto[]) => void;
 }
 
 export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
   open,
   session,
   title = 'Merkezi Medya Kütüphanesinden Seç',
+  multiple = false,
+  initialSelectedIds = [],
   onClose,
   onSelect,
+  onSelectMultiple,
 }) => {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[80] bg-black/45 flex items-center justify-center p-4">
       <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-[8px] w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
         <div className="px-4 py-3 bg-[#FFFFFF] border-b border-[#E2E8F0] flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A]">{title}</h3>
@@ -39,8 +45,14 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
           <MediaLibraryPanel
             session={session}
             selectionMode
+            multiple={multiple}
+            initialSelectedIds={initialSelectedIds}
             onSelectAsset={(asset) => {
-              onSelect(asset);
+              onSelect?.(asset);
+              onClose();
+            }}
+            onSelectMultiple={(assets) => {
+              onSelectMultiple?.(assets);
               onClose();
             }}
           />

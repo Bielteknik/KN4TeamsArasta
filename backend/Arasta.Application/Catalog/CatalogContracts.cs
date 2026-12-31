@@ -159,7 +159,19 @@ public sealed record ProductImageDto(
     string AltText,
     string ImageType,
     int DisplayOrder,
+    bool IsPrimary,
+    Guid? MediaAssetId = null);
+
+public sealed record ProductImageSyncItem(
+    Guid? MediaAssetId,
+    string? Url,
+    string? AltText,
+    string? ImageType,
+    int DisplayOrder,
     bool IsPrimary);
+
+public sealed record SyncProductImagesRequest(
+    IReadOnlyList<ProductImageSyncItem> Images);
 
 public sealed record ProductVariantDto(
     Guid Id,
@@ -300,7 +312,11 @@ public sealed record CollectionDto(
     bool IsPublished,
     IReadOnlyList<CollectionProductItemDto> Products,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    Guid? CoverMediaAssetId = null,
+    string CardImageUrl = "",
+    Guid? CardMediaAssetId = null,
+    string CoverAltText = "");
 
 public sealed record CreateCollectionRequest(
     Guid? StoreId,
@@ -314,7 +330,11 @@ public sealed record CreateCollectionRequest(
     bool IsFeaturedHome,
     int DisplayOrder,
     bool IsActive = true,
-    bool IsPublished = false);
+    bool IsPublished = false,
+    Guid? CoverMediaAssetId = null,
+    string? CardImageUrl = null,
+    Guid? CardMediaAssetId = null,
+    string? CoverAltText = null);
 
 public sealed record UpdateCollectionRequest(
     string Title,
@@ -326,7 +346,11 @@ public sealed record UpdateCollectionRequest(
     bool IsFeaturedHome,
     int DisplayOrder,
     bool IsActive,
-    bool IsPublished);
+    bool IsPublished,
+    Guid? CoverMediaAssetId = null,
+    string? CardImageUrl = null,
+    Guid? CardMediaAssetId = null,
+    string? CoverAltText = null);
 
 public sealed record CollectionProductOrderRequest(
     Guid ProductId,

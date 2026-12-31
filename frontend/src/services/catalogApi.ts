@@ -1,4 +1,4 @@
-import { ArastaApiError, apiGet, apiPost } from './apiClient';
+import { ArastaApiError, apiGet, apiPost, apiPut } from './apiClient';
 import {
   ArtisanStore,
   CategoryItem,
@@ -33,6 +33,10 @@ export interface BackendCategoryDto {
   productCount: number;
   createdAtUtc: string;
   updatedAtUtc: string;
+  coverMediaAssetId?: string | null;
+  cardImageUrl?: string;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string;
 }
 
 export interface BackendCategoryTreeNodeDto {
@@ -77,6 +81,10 @@ export interface BackendStoreDto {
   dailyProductionCapacity?: number | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  coverMediaAssetId?: string | null;
+  cardImageUrl?: string;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string;
 }
 
 export interface BackendProductImageDto {
@@ -87,6 +95,7 @@ export interface BackendProductImageDto {
   imageType: string;
   displayOrder: number;
   isPrimary: boolean;
+  mediaAssetId?: string | null;
 }
 
 export interface BackendProductVariantDto {
@@ -133,6 +142,10 @@ export interface BackendProductDto {
   variants: BackendProductVariantDto[];
   createdAtUtc: string;
   updatedAtUtc: string;
+  coverMediaAssetId?: string | null;
+  cardImageUrl?: string;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string;
 }
 
 export interface BackendCollectionDto {
@@ -158,6 +171,10 @@ export interface BackendCollectionDto {
   }>;
   createdAtUtc: string;
   updatedAtUtc: string;
+  coverMediaAssetId?: string | null;
+  cardImageUrl?: string;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string;
 }
 
 export interface BackendModerationRecordDto {
@@ -185,6 +202,54 @@ export function fetchCatalogCategoryTree(): Promise<BackendCategoryTreeNodeDto[]
 export function fetchCatalogCollections(featuredHome?: boolean): Promise<BackendCollectionDto[]> {
   const qs = featuredHome ? '?featuredHome=true' : '';
   return apiGet<BackendCollectionDto[]>(`/catalog/collections${qs}`);
+}
+
+export interface ProductImageSyncItemPayload {
+  mediaAssetId?: string | null;
+  url?: string | null;
+  altText?: string | null;
+  imageType?: string | null;
+  displayOrder: number;
+  isPrimary: boolean;
+}
+
+export function syncBackendProductImages(
+  productId: string,
+  images: ProductImageSyncItemPayload[]
+): Promise<BackendProductDto> {
+  return apiPut<BackendProductDto>(`/products/${encodeURIComponent(productId)}/images`, {
+    images,
+  });
+}
+
+export interface SaveCollectionPayload {
+  storeId?: string | null;
+  title: string;
+  slug?: string | null;
+  subtitle?: string | null;
+  curatorNote?: string | null;
+  coverImageUrl?: string | null;
+  season?: string | null;
+  isEditorPick: boolean;
+  isFeaturedHome: boolean;
+  displayOrder: number;
+  isActive: boolean;
+  isPublished: boolean;
+  coverMediaAssetId?: string | null;
+  cardImageUrl?: string | null;
+  cardMediaAssetId?: string | null;
+  coverAltText?: string | null;
+}
+
+export function createBackendCollection(payload: SaveCollectionPayload): Promise<BackendCollectionDto> {
+  return apiPost<BackendCollectionDto>('/catalog/collections', payload);
+}
+
+export function updateBackendCollection(
+  id: string,
+  payload: Omit<SaveCollectionPayload, 'storeId' | 'slug'>
+): Promise<BackendCollectionDto> {
+  return apiPut<BackendCollectionDto>(`/catalog/collections/${encodeURIComponent(id)}`, payload);
 }
 
 export function fetchPublicStores(params?: {
@@ -308,6 +373,7 @@ export function mapBackendProductToFrontend(dto: BackendProductDto): Product {
       img.imageType === 'Ambalaj'
         ? img.imageType
         : 'Ana Görünüm',
+    mediaAssetId: img.mediaAssetId ?? null,
   }));
 
   const deliverySpeed =

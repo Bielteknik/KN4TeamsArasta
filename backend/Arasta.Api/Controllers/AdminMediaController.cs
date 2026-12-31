@@ -548,6 +548,7 @@ public sealed class AdminMediaController(
     }
 
     [HttpPost("{id:guid}/archive")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Policy = "Arasta.Permission.icerik.delete")]
     public async Task<IActionResult> Archive(Guid id, CancellationToken cancellationToken)
     {
@@ -564,15 +565,18 @@ public sealed class AdminMediaController(
         }
 
         var hasProductImageRef = await dbContext.ProductImages.AnyAsync(pi => pi.MediaAssetId == id, cancellationToken);
+        var hasCollectionRef = await dbContext.Collections.AnyAsync(
+            c => c.CoverMediaAssetId == id || c.CardMediaAssetId == id,
+            cancellationToken);
         var idStr = id.ToString();
         var hasCmsRef = await dbContext.ContentItems.AnyAsync(c => c.CoverImageId == idStr, cancellationToken);
 
-        if (asset.Usages.Count > 0 || hasProductImageRef || hasCmsRef)
+        if (asset.Usages.Count > 0 || hasProductImageRef || hasCollectionRef || hasCmsRef)
         {
             return ApiProblemDetailsHelper.Create(
                 HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
-                "Medya kullanımda olduğu için arşivlenemez",
-                $"Bu medya {asset.Usages.Count} kayıtlı kullanım ve bağlı ürün/CMS referansları içerdiği için arşivlenemez.",
+                "Medya kullanımda olduğu için silinemez veya arşivlenemez",
+                $"Bu medya aktif ürün, koleksiyon veya CMS içeriklerinde ({asset.Usages.Count} kullanım kaydı) kullanıldığı için silinemez.",
                 "media-in-use");
         }
 

@@ -7,6 +7,13 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
+import { API_BASE_URL, ArastaApiError } from '../../services/apiClient';
+import {
+  createBackendCollection,
+  updateBackendCollection,
+  USE_BACKEND_CATALOG,
+} from '../../services/catalogApi';
+import { BackendMediaAssetDetailDto } from '../../services/mediaApi';
 import { IMAGES } from '../../data/mallData';
 import {
   AdminCategoryConfig,
@@ -23,6 +30,7 @@ import {
   AdminStatusTag,
   AdminTableColumn,
 } from './shared/AdminPrimitives';
+import { MediaPickerModal } from './shared/MediaPickerModal';
 
 interface AdminBazaarCollectionsViewProps {
   session: AdminUserSession;
@@ -72,6 +80,98 @@ export const AdminBazaarCollectionsView: React.FC<
     useState<AdminCategoryConfig | null>(null);
   const [deleteColTarget, setDeleteColTarget] =
     useState<AdminCollectionRecord | null>(null);
+  const [colMediaTarget, setColMediaTarget] = useState<'cover' | 'card' | null>(null);
+  const [colSaving, setColSaving] = useState(false);
+  const [colSaveError, setColSaveError] = useState<string | null>(null);
+
+  const isBackendMediaMode = USE_BACKEND_CATALOG && session.authMode === 'backend_jwt';
+
+  const handleCollectionMediaPicked = (asset: BackendMediaAssetDetailDto) => {
+    const resolvedUrl =
+      asset.downloadUrl ||
+      `${API_BASE_URL}/public/media/file?key=${encodeURIComponent(asset.storageKey)}`;
+    setColEditor((prev) => {
+      if (!prev) return null;
+      if (colMediaTarget === 'card') {
+        return {
+          ...prev,
+          cardImage: resolvedUrl,
+          cardMediaAssetId: asset.id,
+        };
+      }
+      return {
+        ...prev,
+        image: resolvedUrl,
+        coverMediaAssetId: asset.id,
+        coverAltText: prev.coverAltText || asset.altText || asset.title,
+      };
+    });
+    setColMediaTarget(null);
+  };
+
+  const handleSaveCollection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!colEditor) return;
+    setColSaveError(null);
+
+    if (isBackendMediaMode) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        colEditor.id
+      );
+      setColSaving(true);
+      try {
+        const isStoreUuid =
+          Boolean(colEditor.storeId) &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            colEditor.storeId
+          );
+        const payload = {
+          title: colEditor.title,
+          subtitle: colEditor.subtitle,
+          curatorNote: colEditor.curatorNote,
+          coverImageUrl: colEditor.image,
+          season: colEditor.seasonalTag ?? colEditor.season,
+          isEditorPick: Boolean(colEditor.editorPick),
+          isFeaturedHome: Boolean(colEditor.isFeatured),
+          displayOrder: colEditor.showcaseOrder,
+          isActive: colEditor.isActive,
+          isPublished: colEditor.isActive,
+          coverMediaAssetId: colEditor.coverMediaAssetId ?? null,
+          cardImageUrl: colEditor.cardImage ?? '',
+          cardMediaAssetId: colEditor.cardMediaAssetId ?? null,
+          coverAltText: colEditor.coverAltText ?? colEditor.title,
+        };
+
+        const saved = isUuid
+          ? await updateBackendCollection(colEditor.id, payload)
+          : await createBackendCollection({
+              ...payload,
+              storeId: isStoreUuid ? colEditor.storeId : null,
+            });
+
+        onUpsertCollection({
+          ...colEditor,
+          id: saved.id,
+          image: saved.coverImageUrl || colEditor.image,
+          coverMediaAssetId: saved.coverMediaAssetId ?? colEditor.coverMediaAssetId ?? null,
+          cardImage: saved.cardImageUrl || colEditor.cardImage,
+          cardMediaAssetId: saved.cardMediaAssetId ?? colEditor.cardMediaAssetId ?? null,
+          coverAltText: saved.coverAltText ?? colEditor.coverAltText,
+        });
+        setColEditor(null);
+      } catch (err) {
+        setColSaveError(
+          err instanceof ArastaApiError ? err.message : 'Koleksiyon backend kaydı başarısız.'
+        );
+      } finally {
+        setColSaving(false);
+      }
+      return;
+    }
+
+    onUpsertCollection(colEditor);
+    setColEditor(null);
+  };
 
   const canCreate = hasAdminPermission(session, 'carsi-koleksiyonlar', 'create');
   const canEdit = hasAdminPermission(session, 'carsi-koleksiyonlar', 'edit');
@@ -544,18 +644,22 @@ export const AdminBazaarCollectionsView: React.FC<
       <AdminDetailDrawer
         open={Boolean(colEditor)}
         title={colEditor?.title || 'Yeni Koleksiyon'}
-        subtitle="Koleksiyon bilgileri, vitrin sırası ve ürün ekleme/çıkarma"
-        onClose={() => setColEditor(null)}
+        subtitle="Koleksiyon bilgileri, medya seçimi, vitrin sırası ve ürün ekleme/çıkarma"
+        onClose={() => {
+          setColSaveError(null);
+          setColEditor(null);
+        }}
       >
         {colEditor && (
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onUpsertCollection(colEditor);
-              setColEditor(null);
-            }}
+            onSubmit={(e) => void handleSaveCollection(e)}
             className="space-y-3.5 text-xs"
           >
+            {colSaveError && (
+              <div className="p-2.5 rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] font-semibold">
+                {colSaveError}
+              </div>
+            )}
             <div>
               <label className="block text-[11px] font-bold uppercase text-[#334155] mb-1">
                 Koleksiyon Başlığı
@@ -645,6 +749,100 @@ export const AdminBazaarCollectionsView: React.FC<
                 Öne Çıkan Koleksiyonlarda Göster
               </span>
             </label>
+
+            {/* Collection Cover & Card Media */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC]">
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold uppercase text-[#334155]">
+                  Koleksiyon Kapak Görseli
+                </span>
+                {colEditor.image && (
+                  <img
+                    src={colEditor.image}
+                    alt={colEditor.coverAltText || colEditor.title}
+                    className="w-full aspect-[16/9] object-cover rounded-[6px] border border-[#CBD5E1]"
+                  />
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {isBackendMediaMode && (
+                    <button
+                      type="button"
+                      onClick={() => setColMediaTarget('cover')}
+                      className="px-2.5 py-1.5 rounded-[8px] bg-[#0F172A] text-[#FFFFFF] text-[11px] font-semibold"
+                    >
+                      {colEditor.image ? 'Kapağı Değiştir' : 'Medyadan Kapak Seç'}
+                    </button>
+                  )}
+                  {colEditor.image && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setColEditor((p) =>
+                          p ? { ...p, image: '', coverMediaAssetId: null } : null
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-[8px] border border-[#CBD5E1] text-[11px] font-semibold text-[#991B1B]"
+                    >
+                      Kaldır
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold uppercase text-[#334155]">
+                  Koleksiyon Kart Görseli
+                </span>
+                {colEditor.cardImage && (
+                  <img
+                    src={colEditor.cardImage}
+                    alt={colEditor.coverAltText || colEditor.title}
+                    className="w-full aspect-[16/9] object-cover rounded-[6px] border border-[#CBD5E1]"
+                  />
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {isBackendMediaMode && (
+                    <button
+                      type="button"
+                      onClick={() => setColMediaTarget('card')}
+                      className="px-2.5 py-1.5 rounded-[8px] border border-[#0F172A] text-[#0F172A] text-[11px] font-semibold"
+                    >
+                      {colEditor.cardImage ? 'Kart Görselini Değiştir' : 'Medyadan Kart Seç'}
+                    </button>
+                  )}
+                  {colEditor.cardImage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setColEditor((p) =>
+                          p ? { ...p, cardImage: '', cardMediaAssetId: null } : null
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-[8px] border border-[#CBD5E1] text-[11px] font-semibold text-[#991B1B]"
+                    >
+                      Kaldır
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-[#334155] mb-1">
+                  Görsel Alternatif Metin (Alt Text)
+                </label>
+                <input
+                  type="text"
+                  value={colEditor.coverAltText ?? ''}
+                  onChange={(e) =>
+                    setColEditor((p) =>
+                      p ? { ...p, coverAltText: e.target.value } : null
+                    )
+                  }
+                  placeholder="Koleksiyon kapak görseli açıklaması..."
+                  className="w-full h-[34px] px-3 rounded-[8px] border border-[#CBD5E1] bg-[#FFFFFF]"
+                />
+              </div>
+            </div>
             <div>
               <p className="text-[11px] font-bold uppercase text-[#334155] mb-1.5">
                 Koleksiyon Ürünleri ({colEditor.productIds.length} ürün seçili)
@@ -698,9 +896,10 @@ export const AdminBazaarCollectionsView: React.FC<
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-[8px] bg-[#0F172A] text-[#FFFFFF] font-bold"
+                disabled={colSaving}
+                className="px-4 py-2 rounded-[8px] bg-[#0F172A] text-[#FFFFFF] font-bold disabled:opacity-50"
               >
-                Koleksiyonu Kaydet
+                {colSaving ? 'Kaydediliyor...' : 'Koleksiyonu Kaydet'}
               </button>
             </div>
           </form>
@@ -744,6 +943,17 @@ export const AdminBazaarCollectionsView: React.FC<
           onDeleteCollection(deleteColTarget.id, reason, true);
           setDeleteColTarget(null);
         }}
+      />
+      <MediaPickerModal
+        open={colMediaTarget !== null}
+        session={session}
+        title={
+          colMediaTarget === 'card'
+            ? 'Koleksiyon Kart Görseli Seç'
+            : 'Koleksiyon Kapak Görseli Seç'
+        }
+        onClose={() => setColMediaTarget(null)}
+        onSelect={handleCollectionMediaPicked}
       />
     </div>
   );
