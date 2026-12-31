@@ -44,6 +44,13 @@ public sealed class AuthController(
                 "Eksik kayıt bilgisi", "E-posta, parola ve ad soyad alanları zorunludur.", "validation-error");
         }
 
+        if (!Arasta.Domain.Account.AccountRules.IsValidTurkishPhone(request.Phone))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 400, ApiErrorCodes.ValidationError,
+                "Geçersiz telefon numarası", "Kayıt için geçerli bir cep telefonu numarası (ör. 05XX XXX XX XX) zorunludur.", "validation-error");
+        }
+
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var existing = await userManager.FindByEmailAsync(normalizedEmail);
         if (existing is not null)

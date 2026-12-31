@@ -3,6 +3,7 @@ using System.Text.Json;
 using Arasta.Api.Common;
 using Arasta.Api.Middleware;
 using Arasta.Application.Audit;
+using Arasta.Domain.Account;
 using Arasta.Domain.Admin;
 using Arasta.Domain.Audit;
 using Arasta.Domain.Common;
@@ -150,6 +151,21 @@ public sealed class AdminSupportController(
                 corrId, AuditResult.Success),
             cancellationToken);
 
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = ticket.CustomerUserId,
+            Category = "sistem",
+            CategoryLabel = "Destek Talebi",
+            Title = $"{ticket.TicketNumber} destek talebi güncellendi",
+            Message = $"Talebinizin durumu '{ticket.Status}' olarak güncellendi.",
+            TargetKind = "account",
+            TargetValue = "destek",
+            Priority = "normal",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = now
+        });
+
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(MapDto(ticket));
     }
@@ -206,6 +222,21 @@ public sealed class AdminSupportController(
                 null, JsonSerializer.Serialize(new { ticket.Status }),
                 corrId, AuditResult.Success),
             cancellationToken);
+
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = ticket.CustomerUserId,
+            Category = "sistem",
+            CategoryLabel = "Destek Yanıtı",
+            Title = $"{ticket.TicketNumber} talebinize yanıt geldi",
+            Message = "Destek ekibimiz talebinize yeni bir yanıt ekledi.",
+            TargetKind = "account",
+            TargetValue = "destek",
+            Priority = "high",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = now
+        });
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(MapDto(ticket));
@@ -274,6 +305,174 @@ public sealed class AdminSupportController(
         dbContext.SupportTickets.Add(ticket);
         await dbContext.SaveChangesAsync(cancellationToken);
         return Created($"/api/v1/account/support/tickets/{ticket.Id}", MapDto(ticket));
+    }
+
+    [HttpGet("api/v1/account/support/tickets/{id:guid}")]
+    public async Task<IActionResult> CustomerDetail(Guid id, CancellationToken cancellationToken)
+    {
+        var (userId, _, _) = GetActor();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var ticket = await dbContext.SupportTickets.AsNoTracking()
+            .Include(t => t.Messages)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        if (ticket is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Talep bulunamadı", "Destek talebi bulunamadı.", "not-found");
+        }
+
+        if (ticket.CustomerUserId != userId)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 403, ApiErrorCodes.Forbidden,
+                "Erişim reddedildi", "Yalnızca kendi destek taleplerinizi görüntüleyebilirsiniz.", "forbidden");
+        }
+
+        return Ok(MapDto(ticket));
+    }
+
+    [HttpPost("api/v1/account/support/tickets/{id:guid}/reply")]
+    public async Task<IActionResult> CustomerReply(
+        Guid id,
+        [FromBody] ReplySupportTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var (userId, userName, _) = GetActor();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        if (string.IsNullOrWhiteSpace(request.Body))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 400, ApiErrorCodes.ValidationError,
+                "Mesaj boş olamaz", "Destek talebi yanıtı boş olamaz.", "validation-error");
+        }
+
+        var ticket = await dbContext.SupportTickets
+            .Include(t => t.Messages)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        if (ticket is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Talep bulunamadı", "Destek talebi bulunamadı.", "not-found");
+        }
+
+        if (ticket.CustomerUserId != userId)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 403, ApiErrorCodes.Forbidden,
+                "Erişim reddedildi", "Yalnızca kendi destek taleplerinize yanıt yazabilirsiniz.", "forbidden");
+        }
+
+        if (ticket.Status == SupportTicketStatus.Closed)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Kapalı talep", "Kapatılmış destek taleplerine yeni yanıt eklenemez; lütfen yeni bir talep açın.", "business-rule-violation");
+        }
+
+        if (ticket.Status == SupportTicketStatus.Resolved)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Çözümlenen talep", "Çözümlenmiş talebe yanıt eklemek için önce talebi yeniden açmalısınız.", "business-rule-violation");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        dbContext.SupportTicketMessages.Add(new SupportTicketMessage
+        {
+            Id = Guid.NewGuid(),
+            TicketId = ticket.Id,
+            SenderUserId = userId,
+            SenderRole = "customer",
+            SenderName = userName,
+            Body = request.Body.Trim(),
+            CreatedAtUtc = now
+        });
+
+        if (ticket.Status == SupportTicketStatus.WaitingCustomer)
+        {
+            ticket.Status = SupportTicketStatus.InProgress;
+        }
+        ticket.UpdatedAtUtc = now;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(MapDto(ticket));
+    }
+
+    [HttpPost("api/v1/account/support/tickets/{id:guid}/reopen")]
+    public async Task<IActionResult> CustomerReopen(
+        Guid id,
+        [FromBody] ReplySupportTicketRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var (userId, userName, _) = GetActor();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var ticket = await dbContext.SupportTickets
+            .Include(t => t.Messages)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        if (ticket is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Talep bulunamadı", "Destek talebi bulunamadı.", "not-found");
+        }
+
+        if (ticket.CustomerUserId != userId)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 403, ApiErrorCodes.Forbidden,
+                "Erişim reddedildi", "Yalnızca kendi destek taleplerinizi yeniden açabilirsiniz.", "forbidden");
+        }
+
+        if (ticket.Status == SupportTicketStatus.Closed)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Kapalı talep yeniden açılamaz", "Kalıcı olarak kapatılmış destek talepleri yeniden açılamaz; lütfen yeni bir talep oluşturun.", "business-rule-violation");
+        }
+
+        if (ticket.Status != SupportTicketStatus.Resolved)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Talep zaten açık", "Yalnızca çözümlenmiş (Resolved) durumundaki destek talepleri yeniden açılabilir.", "business-rule-violation");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (ticket.ResolvedAtUtc is { } resolvedAt && (now - resolvedAt).TotalDays > 14)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Yeniden açma süresi doldu", "Çözümlenmesinin üzerinden 14 günden fazla geçmiş talepler yeniden açılamaz.", "business-rule-violation");
+        }
+
+        ticket.Status = SupportTicketStatus.Open;
+        ticket.ResolvedAtUtc = null;
+        ticket.UpdatedAtUtc = now;
+
+        if (!string.IsNullOrWhiteSpace(request?.Body))
+        {
+            dbContext.SupportTicketMessages.Add(new SupportTicketMessage
+            {
+                Id = Guid.NewGuid(),
+                TicketId = ticket.Id,
+                SenderUserId = userId,
+                SenderRole = "customer",
+                SenderName = userName,
+                Body = request.Body.Trim(),
+                CreatedAtUtc = now
+            });
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(MapDto(ticket));
     }
 
     private (Guid UserId, string UserName, string RoleId) GetActor()

@@ -62,4 +62,17 @@ public sealed class AccountUnitTests
         Assert.True(AccountRules.CanAccessNotification(notif, custId));
         Assert.False(AccountRules.CanAccessNotification(notif, intruderId));
     }
+
+    [Theory]
+    [InlineData("05551112233", true)]
+    [InlineData("+90 555 111 22 33", true)]
+    [InlineData("5551112233", true)]
+    [InlineData("02121112233", false)]
+    [InlineData("12345", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TurkishPhoneValidation_AcceptsValidMobile_AndRejectsInvalid(string? phone, bool expected)
+    {
+        Assert.Equal(expected, AccountRules.IsValidTurkishPhone(phone));
+    }
 }

@@ -4,6 +4,24 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 31 Aralık 2026 — PHASE 09.5.8: Müşteri Deneyimi, Hesap Merkezi ve Satış Sonrası Süreçlerin Tamamlanması
+
+- **Backend Hesap, Destek ve Satış Sonrası İyileştirmeleri:**
+  - `AccountRules.IsValidTurkishPhone` ile `AuthController.Register` ve `AccountProfileController.UpdateProfile` için cep telefonu zorunluluğu eklendi; eski eksik telefonlu hesapların `GET /api/v1/account/profile` üzerinden profil tamamlama akışı korundu.
+  - `AdminSupportController` içine müşteri izolasyonlu (`403`/`404`) `GET /api/v1/account/support/tickets/{id}`, `POST .../reply` ve `POST .../reopen` (`Resolved` 14 gün kuralı, `Closed` 422 engeli) uçları ve admin işlemlerinde `in_app_only` bildirim üretimi eklendi.
+  - `AfterSalesController` içinde `Cancel` alt sipariş geçişi ve talep/inceleme/iade adımlarında `in_app_only` müşteri bildirimleri (Demo ödeme sağlayıcısı ayrımıyla) eklendi.
+- **Frontend `/hesabim` Entegrasyonu:**
+  - `/hesabim/destek` rotası ve `AccountSupportPanel.tsx` bileşeni eklendi (`accountApi.ts` üzerinden gerçek CRUD, yanıt, yeniden açma, loading/error/empty durumları).
+  - `App.tsx` içindeki `handleCancelSubOrders` ve `handleSubmitPartialReturn` işlemleri backend cevabını bekleyip siparişleri yenileyecek şekilde güncellendi; `AccountNotificationsPanel`, `AccountSettingsPanel` ve `CustomerAccountPage` içinde `in_app_only`, SMS kapalı ve Demo ödeme sağlayıcısı sınırları netleştirildi.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **40/40 geçti**
+  - `CustomerExperienceRealIntegrationTests` + `AccountRealIntegrationTests` + `CommerceRealIntegrationTests` (gerçek PostgreSQL): **4/4 geçti**
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/customer-experience.spec.ts`): **1/1 geçti** (`4.8s`, `390x844` mobil dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_8_CUSTOMER_EXPERIENCE_REPORT.md`
+
+---
+
 ## 31 Aralık 2026 — PHASE 09.5.7: Platform Yönetimi, Moderasyon ve Operasyon Merkezinin Backend Entegrasyonu Tamamlandı
 
 - **Backend Platform Operasyonları:** `CampaignCoupon`, `SupportTicket`, `SupportTicketMessage` varlıkları ve `Category` SEO alanları (`SeoTitle`, `SeoDescription`) eklendi (`20261231162706_AddPlatformOperations` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `AdminCampaignsController`, `AdminSupportController`, `AdminReportsController`, `AdminNotificationsController` oluşturuldu ve `ModerationController` içine üretici `in_app_only` moderasyon bildirimi eklendi.

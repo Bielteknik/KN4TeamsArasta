@@ -11,6 +11,7 @@ import {
   Heart,
   Info,
   LayoutDashboard,
+  LifeBuoy,
   MapPin,
   MessageSquare,
   Package,
@@ -55,6 +56,7 @@ import { AccountDashboardOverview } from './account/AccountDashboardOverview';
 import { AccountMessagesPanel } from './account/AccountMessagesPanel';
 import { AccountNotificationsPanel } from './account/AccountNotificationsPanel';
 import { AccountSettingsPanel } from './account/AccountSettingsPanel';
+import { AccountSupportPanel } from './account/AccountSupportPanel';
 
 interface CustomerAccountPageProps {
   activeTab: CustomerAccountTab;
@@ -71,6 +73,13 @@ interface CustomerAccountPageProps {
   messageThreads: CustomerMessageThread[];
   activeThreadId: string | null;
   readNotificationIds: string[];
+  emailDeliveryNote?: string | null;
+  useBackendAccount?: boolean;
+  emailVerified?: boolean;
+  smsEnabled?: boolean;
+  accountLoading?: boolean;
+  accountError?: string | null;
+  onRetryAccountLoad?: () => void;
   learningProgress?: CustomerLearningProgress;
   learningItems?: CraftLearningItem[];
   onSelectTab: (tab: CustomerAccountTab) => void;
@@ -120,6 +129,7 @@ const ACCOUNT_TABS: {
   { key: 'adresler', label: 'Adreslerim', icon: MapPin },
   { key: 'siparisler', label: 'Siparişlerim', icon: Package },
   { key: 'iadeler', label: 'İade ve İptal', icon: RotateCcw },
+  { key: 'destek', label: 'Destek Taleplerim', icon: LifeBuoy },
   { key: 'ustalar', label: 'Takip Edilen Ustalar', icon: Store },
   { key: 'favoriler', label: 'Favorilerim', icon: Heart },
   { key: 'mesajlar', label: 'Mesajlarım', icon: MessageSquare },
@@ -174,6 +184,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   messageThreads,
   activeThreadId,
   readNotificationIds,
+  emailDeliveryNote,
+  useBackendAccount = false,
+  emailVerified = false,
+  smsEnabled = false,
+  accountLoading = false,
+  accountError = null,
+  onRetryAccountLoad,
   learningProgress,
   learningItems,
   onSelectTab,
@@ -746,7 +763,31 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         </aside>
 
         {/* Active Panel Content */}
-        <div className="lg:col-span-9 min-w-0">
+        <div className="lg:col-span-9 min-w-0 space-y-4">
+          {accountError && (
+            <div
+              role="alert"
+              className="p-4 rounded-[8px] border border-[var(--theme-danger)] bg-[var(--theme-surface)] flex items-center justify-between gap-3 text-xs"
+            >
+              <span className="text-[var(--theme-danger)] font-semibold">
+                {accountError}
+              </span>
+              {onRetryAccountLoad && (
+                <button
+                  type="button"
+                  onClick={onRetryAccountLoad}
+                  className="px-3 py-1.5 rounded-[8px] border border-[var(--theme-border)] font-semibold text-[var(--theme-text)] hover:border-[var(--theme-accent)]"
+                >
+                  Tekrar Dene
+                </button>
+              )}
+            </div>
+          )}
+          {accountLoading && (
+            <div className="p-3 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] text-xs text-[var(--theme-text-muted)]">
+              Hesap verileri sunucudan yükleniyor...
+            </div>
+          )}
           {/* 0. HESABIM KONTROL MERKEZİ (/hesabim) */}
           {activeTab === 'ozet' && (
             <AccountDashboardOverview
@@ -781,7 +822,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     Profil Bilgilerim
                   </h2>
                   <p className="text-xs sm:text-sm text-[var(--theme-text-muted)] mt-1">
-                    Sipariş bilgilendirmeleri, fatura ve üretici iletişimi için kullanılan kişisel hesabınız (yerel tarayıcı profilinde saklanır).
+                    {useBackendAccount
+                      ? `Sipariş bilgilendirmeleri, fatura ve üretici iletişimi için kullanılan hesabınız. E-posta: ${emailVerified ? 'Doğrulandı' : 'Doğrulanmadı'} · SMS: ${smsEnabled ? 'Aktif' : 'Kapalı'}`
+                      : 'Sipariş bilgilendirmeleri, fatura ve üretici iletişimi için kullanılan kişisel hesabınız (yerel tarayıcı profilinde saklanır).'}
                   </p>
                 </div>
                 <span className="text-xs font-semibold text-[var(--theme-accent)] whitespace-nowrap">
@@ -822,7 +865,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       Profil Fotoğrafı
                     </p>
                     <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
-                      JPG, PNG, WEBP veya GIF (en fazla 2 MB). Görsel yalnızca bu tarayıcıda tutulur.
+                      {useBackendAccount
+                        ? 'JPG, PNG, WEBP veya GIF (en fazla 2 MB).'
+                        : 'JPG, PNG, WEBP veya GIF (en fazla 2 MB). Görsel yalnızca bu tarayıcıda tutulur.'}
                     </p>
                     {profileErrors.avatarUrl && (
                       <p className="text-xs text-[var(--theme-danger)] mt-1">
@@ -1549,6 +1594,11 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           {/* 4. İADE VE İPTAL TALEPLERİ (/hesabim/iadeler) */}
           {activeTab === 'iadeler' && (
             <section className="rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-surface)] p-6 sm:p-8 space-y-6">
+              {useBackendAccount && (
+                <div className="p-3.5 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text-muted)]">
+                  Ödeme/iade durumları backend üzerinden izlenir. Demo ödeme sağlayıcısı ile tamamlanan siparişlerdeki iadeler simülasyon kaydıdır; gerçek banka kartı iadesi değildir.
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--theme-border)]">
                 <div>
                   <h2 className="text-xl sm:text-2xl font-bold text-[var(--theme-text)]">
@@ -1617,6 +1667,14 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 </div>
               )}
             </section>
+          )}
+
+          {/* 4B. MÜŞTERİ DESTEK MERKEZİ (/hesabim/destek) */}
+          {activeTab === 'destek' && (
+            <AccountSupportPanel
+              orders={orders}
+              onOpenFullOrders={onOpenFullOrders}
+            />
           )}
 
           {/* 5. TAKİP EDİLEN USTALAR (/hesabim/ustalar) */}
@@ -1922,6 +1980,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <AccountNotificationsPanel
               notifications={notifications}
               readNotificationIds={readNotificationIds}
+              emailDeliveryNote={emailDeliveryNote}
               onMarkRead={onMarkNotificationRead}
               onMarkAllRead={() =>
                 onMarkAllNotificationsRead(notifications.map((n) => n.id))
@@ -1935,6 +1994,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <AccountSettingsPanel
               profile={profile}
               preferences={preferences}
+              useBackendAccount={useBackendAccount}
+              emailVerified={emailVerified}
+              smsEnabled={smsEnabled}
               onUpdatePreferences={onUpdatePreferences}
               onUpdateProfile={onUpdateProfile}
               onOpenVendorPanel={onOpenVendorPanel}

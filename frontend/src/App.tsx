@@ -350,6 +350,9 @@ export default function App() {
   const [backendUser, setBackendUser] = useState<BackendAuthenticatedUser | null>(null);
   const [backendCmsItems, setBackendCmsItems] = useState<PublicContentItemDto[]>([]);
   const [backendNotifications, setBackendNotifications] = useState<AccountNotificationItem[]>([]);
+  const [backendNotificationsNote, setBackendNotificationsNote] = useState<string | null>(null);
+  const [accountLoading, setAccountLoading] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const [cmsStatus, setCmsStatus] = useState<'idle' | 'loading' | 'error' | 'success'>(
     () => (USE_BACKEND_CMS ? 'loading' : 'success')
   );
@@ -515,59 +518,59 @@ export default function App() {
     }
   }, [products, syncCartFromBackendDto]);
 
-  useEffect(() => {
+  const loadBackendAccountData = useCallback(async () => {
     if (!USE_BACKEND_ACCOUNT || !backendUser || !getInMemoryAccessToken()) return;
-    let cancelled = false;
+    setAccountLoading(true);
+    setAccountError(null);
+    try {
+      const [profDto, addrDtos, favDtos, threadPage, notifRes, searchHistRes] = await Promise.all([
+        getBackendAccountProfile(),
+        listBackendAddresses(),
+        listBackendFavorites(),
+        listBackendMessageThreads(1, 20),
+        listBackendNotifications(false, 1, 25),
+        USE_BACKEND_SEARCH ? listSearchHistoryApi() : Promise.resolve({ items: [] as SearchHistoryItemDto[] }),
+      ]);
 
-    void (async () => {
-      try {
-        const [profDto, addrDtos, favDtos, threadPage, notifRes, searchHistRes] = await Promise.all([
-          getBackendAccountProfile(),
-          listBackendAddresses(),
-          listBackendFavorites(),
-          listBackendMessageThreads(1, 20),
-          listBackendNotifications(false, 1, 25),
-          USE_BACKEND_SEARCH ? listSearchHistoryApi() : Promise.resolve({ items: [] as SearchHistoryItemDto[] }),
-        ]);
-        if (cancelled) return;
-
-        if (USE_BACKEND_SEARCH) {
-          setBackendSearchHistoryItems(searchHistRes.items);
-          setSearchHistory(searchHistRes.items.map((h) => h.queryText));
-        }
-
-        const mappedProf = mapBackendProfileToFrontend(profDto);
-        setCustomerProfile(mappedProf.profile);
-        setCustomerPreferences(mappedProf.preferences);
-        setAddresses(addrDtos.map(mapBackendAddressToFrontend));
-        setFavoriteIds(favDtos.map((f) => f.productId));
-
-        const threadDetails = await Promise.all(
-          threadPage.items.slice(0, 10).map((t) => getBackendMessageThread(t.id))
-        );
-        if (!cancelled) {
-          setMessageThreads(threadDetails.map(mapBackendThreadToFrontend));
-          if (threadDetails.length > 0) {
-            setActiveMessageThreadId((prev) => prev ?? threadDetails[0].id);
-          }
-        }
-
-        const mappedNotifs = notifRes.items.map(mapBackendNotificationToFrontend);
-        if (!cancelled) {
-          setBackendNotifications(mappedNotifs);
-          setReadNotificationIds(
-            notifRes.items.filter((n) => n.isRead).map((n) => n.id)
-          );
-        }
-      } catch {
-        // Keep current state; user can retry via panel actions
+      if (USE_BACKEND_SEARCH) {
+        setBackendSearchHistoryItems(searchHistRes.items);
+        setSearchHistory(searchHistRes.items.map((h) => h.queryText));
       }
-    })();
 
-    return () => {
-      cancelled = true;
-    };
+      const mappedProf = mapBackendProfileToFrontend(profDto);
+      setCustomerProfile(mappedProf.profile);
+      setCustomerPreferences(mappedProf.preferences);
+      setAddresses(addrDtos.map(mapBackendAddressToFrontend));
+      setFavoriteIds(favDtos.map((f) => f.productId));
+
+      const threadDetails = await Promise.all(
+        threadPage.items.slice(0, 10).map((t) => getBackendMessageThread(t.id))
+      );
+      setMessageThreads(threadDetails.map(mapBackendThreadToFrontend));
+      if (threadDetails.length > 0) {
+        setActiveMessageThreadId((prev) => prev ?? threadDetails[0].id);
+      }
+
+      const mappedNotifs = notifRes.items.map(mapBackendNotificationToFrontend);
+      setBackendNotifications(mappedNotifs);
+      setBackendNotificationsNote(notifRes.emailDeliveryNote ?? null);
+      setReadNotificationIds(
+        notifRes.items.filter((n) => n.isRead).map((n) => n.id)
+      );
+    } catch (err) {
+      setAccountError(
+        err instanceof ArastaApiError
+          ? err.problem.detail
+          : 'Hesap verileri sunucudan yüklenemedi.'
+      );
+    } finally {
+      setAccountLoading(false);
+    }
   }, [backendUser]);
+
+  useEffect(() => {
+    void loadBackendAccountData();
+  }, [loadBackendAccountData]);
 
   useEffect(() => {
     if (USE_BACKEND_CATALOG) {
@@ -982,6 +985,7 @@ export default function App() {
           adresler: 'Adreslerim',
           siparisler: 'Siparişlerim · Hesabım',
           iadeler: 'İade ve İptal · Hesabım',
+          destek: 'Destek Taleplerim · Hesabım',
           ustalar: 'Takip Edilen Ustalar',
           favoriler: 'Favorilerim · Hesabım',
           mesajlar: 'Mesajlarım',
@@ -2367,27 +2371,36 @@ export default function App() {
   );
 
   const handleCancelSubOrders = useCallback(
-    (
+    async (
       masterOrderId: string,
       subOrderIds: string[],
       reason: string,
       explanation: string
     ) => {
       if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
-        for (const subId of subOrderIds) {
-          void createBackendAfterSalesRequest(masterOrderId, {
-            subOrderId: subId,
-            type: 'Cancel',
-            reason: `${reason}${explanation ? ` - ${explanation}` : ''}`,
-            requestedQuantity: 1,
-          }).catch((err) => {
-            showToast(
-              err instanceof ArastaApiError
-                ? err.problem.detail
-                : 'İptal talebi API’ye iletilemedi.'
-            );
-          });
+        try {
+          for (const subId of subOrderIds) {
+            await createBackendAfterSalesRequest(masterOrderId, {
+              subOrderId: subId,
+              type: 'Cancel',
+              reason: `${reason}${explanation ? ` - ${explanation}` : ''}`,
+              requestedQuantity: 1,
+            });
+          }
+          const res = await fetchMyBackendOrders(1, 30);
+          setOrders(res.items.map(mapBackendMasterOrderToFrontend));
+          void loadBackendAccountData();
+          showToast(
+            'Seçilen alt siparişler için iptal talebi sunucuya kaydedildi; diğer üreticiler etkilenmedi.'
+          );
+        } catch (err) {
+          showToast(
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'İptal talebi API’ye iletilemedi.'
+          );
         }
+        return;
       }
       setOrders((prev) =>
         prev.map((ord) =>
@@ -2405,11 +2418,11 @@ export default function App() {
         'Seçilen alt siparişler için iptal kaydı oluşturuldu; diğer üreticiler etkilenmedi.'
       );
     },
-    [showToast]
+    [loadBackendAccountData, showToast]
   );
 
   const handleSubmitPartialReturn = useCallback(
-    (params: {
+    async (params: {
       masterOrderId: string;
       subOrderId: string;
       selections: Array<{ orderItemId: string; quantity: number }>;
@@ -2418,21 +2431,28 @@ export default function App() {
       attachments: AfterSalesAttachment[];
     }) => {
       if (USE_BACKEND_COMMERCE && getInMemoryAccessToken()) {
-        for (const sel of params.selections) {
-          void createBackendAfterSalesRequest(params.masterOrderId, {
-            subOrderId: params.subOrderId,
-            orderItemId: sel.orderItemId,
-            type: 'Return',
-            reason: `${params.reason}${params.explanation ? ` - ${params.explanation}` : ''}`,
-            requestedQuantity: sel.quantity,
-          }).catch((err) => {
-            showToast(
-              err instanceof ArastaApiError
-                ? err.problem.detail
-                : 'İade talebi API’ye iletilemedi.'
-            );
-          });
+        try {
+          for (const sel of params.selections) {
+            await createBackendAfterSalesRequest(params.masterOrderId, {
+              subOrderId: params.subOrderId,
+              orderItemId: sel.orderItemId,
+              type: 'Return',
+              reason: `${params.reason}${params.explanation ? ` - ${params.explanation}` : ''}`,
+              requestedQuantity: sel.quantity,
+            });
+          }
+          const res = await fetchMyBackendOrders(1, 30);
+          setOrders(res.items.map(mapBackendMasterOrderToFrontend));
+          void loadBackendAccountData();
+          showToast('İade talebiniz sunucuya kaydedildi.');
+        } catch (err) {
+          showToast(
+            err instanceof ArastaApiError
+              ? err.problem.detail
+              : 'İade talebi API’ye iletilemedi.'
+          );
         }
+        return;
       }
       setOrders((prev) =>
         prev.map((ord) =>
@@ -3633,6 +3653,13 @@ export default function App() {
             messageThreads={messageThreads}
             activeThreadId={activeMessageThreadId}
             readNotificationIds={readNotificationIds}
+            emailDeliveryNote={backendNotificationsNote}
+            useBackendAccount={USE_BACKEND_ACCOUNT && Boolean(getInMemoryAccessToken())}
+            emailVerified={backendUser?.emailVerified ?? false}
+            smsEnabled={backendUser?.smsEnabled ?? false}
+            accountLoading={accountLoading}
+            accountError={accountError}
+            onRetryAccountLoad={() => void loadBackendAccountData()}
             learningProgress={learningProgress}
             learningItems={CRAFT_LEARNING_ITEMS}
             onSelectTab={(tab) => handleOpenAccount(tab)}

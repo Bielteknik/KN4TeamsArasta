@@ -8,6 +8,7 @@ export type CustomerAccountTab =
   | 'adresler'
   | 'siparisler'
   | 'iadeler'
+  | 'destek'
   | 'ustalar'
   | 'favoriler'
   | 'mesajlar'
@@ -84,6 +85,7 @@ const VALID_ACCOUNT_TABS: CustomerAccountTab[] = [
   'adresler',
   'siparisler',
   'iadeler',
+  'destek',
   'ustalar',
   'favoriler',
   'mesajlar',

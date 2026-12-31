@@ -57,6 +57,13 @@ public sealed class AccountProfileController(
                 "Ad soyad zorunlu", "Ad soyad alanı boş olamaz.", "validation-error");
         }
 
+        if (!AccountRules.IsValidTurkishPhone(request.Phone))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 400, ApiErrorCodes.ValidationError,
+                "Geçersiz telefon numarası", "Teslimat ve iletişim için geçerli bir telefon numarası (ör. 05XX XXX XX XX) zorunludur.", "validation-error");
+        }
+
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
             return Unauthorized();

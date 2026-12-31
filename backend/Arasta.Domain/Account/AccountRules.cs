@@ -101,4 +101,18 @@ public static partial class AccountRules
 
     public static bool CanAccessNotification(UserNotification notification, Guid userId)
         => notification.UserId == userId;
+
+    public static bool IsValidTurkishPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return false;
+
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("90", StringComparison.Ordinal) && digits.Length == 12)
+            digits = digits[2..];
+        if (digits.StartsWith("0", StringComparison.Ordinal) && digits.Length == 11)
+            digits = digits[1..];
+
+        return digits.Length == 10 && digits.StartsWith('5');
+    }
 }

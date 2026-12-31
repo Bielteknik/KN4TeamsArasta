@@ -1,4 +1,4 @@
-import { apiGet, apiPut } from './apiClient';
+import { apiGet, apiPost, apiPut } from './apiClient';
 import { CustomerAccountPreferences, CustomerProfile } from '../types/mall';
 
 export const USE_BACKEND_ACCOUNT =
@@ -51,6 +51,74 @@ export function updateBackendAccountPreferences(
   prefs: BackendAccountPreferencesDto
 ): Promise<BackendCustomerProfileDto> {
   return apiPut<BackendCustomerProfileDto>('/account/preferences', prefs);
+}
+
+export interface CustomerSupportMessageDto {
+  id: string;
+  senderUserId: string;
+  senderRole: 'customer' | 'admin' | string;
+  senderName: string;
+  body: string;
+  createdAtUtc: string;
+}
+
+export interface CustomerSupportTicketDto {
+  id: string;
+  ticketNumber: string;
+  customerUserId: string;
+  customerEmail: string;
+  customerName: string;
+  subOrderId?: string | null;
+  storeId?: string | null;
+  subject: string;
+  category: string;
+  priority: string;
+  status: string;
+  assignedToUserId?: string | null;
+  assignedToName?: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  resolvedAtUtc?: string | null;
+  messages: CustomerSupportMessageDto[];
+}
+
+export function listCustomerSupportTickets(): Promise<{ items: CustomerSupportTicketDto[] }> {
+  return apiGet<{ items: CustomerSupportTicketDto[] }>('/account/support/tickets');
+}
+
+export function getCustomerSupportTicket(id: string): Promise<CustomerSupportTicketDto> {
+  return apiGet<CustomerSupportTicketDto>(`/account/support/tickets/${encodeURIComponent(id)}`);
+}
+
+export function createCustomerSupportTicket(payload: {
+  subject: string;
+  category: string;
+  priority: string;
+  message: string;
+  subOrderId?: string | null;
+  storeId?: string | null;
+}): Promise<CustomerSupportTicketDto> {
+  return apiPost<CustomerSupportTicketDto>('/account/support/tickets', payload);
+}
+
+export function replyCustomerSupportTicket(
+  id: string,
+  body: string
+): Promise<CustomerSupportTicketDto> {
+  return apiPost<CustomerSupportTicketDto>(
+    `/account/support/tickets/${encodeURIComponent(id)}/reply`,
+    { body }
+  );
+}
+
+export function reopenCustomerSupportTicket(
+  id: string,
+  body?: string
+): Promise<CustomerSupportTicketDto> {
+  return apiPost<CustomerSupportTicketDto>(
+    `/account/support/tickets/${encodeURIComponent(id)}/reopen`,
+    body ? { body } : {}
+  );
 }
 
 export function mapBackendProfileToFrontend(dto: BackendCustomerProfileDto): {

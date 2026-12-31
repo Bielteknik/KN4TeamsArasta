@@ -4,6 +4,7 @@ using Arasta.Api.Middleware;
 using Arasta.Application.Audit;
 using Arasta.Application.Commerce;
 using Arasta.Application.Payments;
+using Arasta.Domain.Account;
 using Arasta.Domain.Audit;
 using Arasta.Domain.Commerce;
 using Arasta.Domain.Common;
@@ -146,8 +147,29 @@ public sealed class AfterSalesController(
             subOrder.Status = SubOrderStatus.ReturnRequested;
             subOrder.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
+        else if (reqType == AfterSalesType.Cancel)
+        {
+            subOrder.Status = SubOrderStatus.Cancelled;
+            subOrder.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
 
         dbContext.AfterSalesRequests.Add(entity);
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Category = "iptal_iade",
+            CategoryLabel = "İptal ve İade",
+            Title = reqType == AfterSalesType.Cancel
+                ? $"{order.OrderNumber} iptal talebiniz alındı"
+                : $"{order.OrderNumber} iade talebiniz alındı",
+            Message = $"{subOrder.SubOrderNumber} alt siparişi için talebiniz kaydedildi.",
+            TargetKind = "order",
+            TargetValue = order.OrderNumber,
+            Priority = "normal",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = entity.CreatedAtUtc
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return Created($"/api/v1/orders/{order.Id}/after-sales", MapDto(entity));
@@ -206,7 +228,7 @@ public sealed class AfterSalesController(
             return UnauthorizedProblem();
 
         var entity = await dbContext.AfterSalesRequests
-            .Include(r => r.SubOrder)
+            .Include(r => r.SubOrder).ThenInclude(s => s.MasterOrder)
             .FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
 
         if (entity is null)
@@ -244,6 +266,25 @@ public sealed class AfterSalesController(
             entity.SubOrder.Status = SubOrderStatus.Delivered;
             entity.SubOrder.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
+
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = entity.CustomerUserId,
+            Category = "iptal_iade",
+            CategoryLabel = "İptal ve İade",
+            Title = action == "approve"
+                ? $"{entity.SubOrder.MasterOrder.OrderNumber} talebiniz üretici tarafından onaylandı"
+                : $"{entity.SubOrder.MasterOrder.OrderNumber} talebiniz üretici tarafından reddedildi",
+            Message = string.IsNullOrWhiteSpace(entity.ResolutionNote)
+                ? $"{entity.SubOrder.SubOrderNumber} alt siparişi güncellendi."
+                : entity.ResolutionNote,
+            TargetKind = "order",
+            TargetValue = entity.SubOrder.MasterOrder.OrderNumber,
+            Priority = "high",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(MapDto(entity));
@@ -381,6 +422,24 @@ public sealed class AfterSalesController(
         var commissionReversal = (refundAmount * subOrder.CommissionRateBps + 5_000L) / 10_000L;
         await financeLedgerService.RecordRefundAsync(
             masterOrder, subOrder, entity.Id, refundAmount, commissionReversal, corrId, cancellationToken);
+
+        var isDemoProvider = string.Equals(masterOrder.PaymentProvider, "demo", StringComparison.OrdinalIgnoreCase);
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = entity.CustomerUserId,
+            Category = "iptal_iade",
+            CategoryLabel = "İade Ödeme Durumu",
+            Title = $"{masterOrder.OrderNumber} iade kaydı tamamlandı",
+            Message = isDemoProvider
+                ? $"{refundAmount / 100.0m:N2} TL tutarındaki iade demo ödeme sağlayıcısı üzerinden simüle edildi (gerçek banka transferi değildir)."
+                : $"{refundAmount / 100.0m:N2} TL tutarındaki iade ödeme sağlayıcısına iletildi.",
+            TargetKind = "order",
+            TargetValue = masterOrder.OrderNumber,
+            Priority = "high",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

@@ -19,6 +19,7 @@ import {
 interface AccountNotificationsPanelProps {
   notifications: AccountNotificationItem[];
   readNotificationIds: string[];
+  emailDeliveryNote?: string | null;
   onMarkRead: (notifId: string) => void;
   onMarkAllRead: () => void;
   onOpenNotificationTarget: (notif: AccountNotificationItem) => void;
@@ -59,6 +60,7 @@ export const AccountNotificationsPanel: React.FC<
 > = ({
   notifications,
   readNotificationIds,
+  emailDeliveryNote,
   onMarkRead,
   onMarkAllRead,
   onOpenNotificationTarget,
@@ -133,6 +135,12 @@ export const AccountNotificationsPanel: React.FC<
           )}
         </div>
       </div>
+
+      {emailDeliveryNote && (
+        <div className="p-3.5 rounded-[8px] border border-[var(--theme-border)] bg-[var(--theme-background)] text-xs text-[var(--theme-text-muted)]">
+          {emailDeliveryNote}
+        </div>
+      )}
 
       {/* Category Filter Row */}
       <div className="flex flex-wrap items-center gap-2">

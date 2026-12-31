@@ -18,6 +18,9 @@ import {
 interface AccountSettingsPanelProps {
   profile: CustomerProfile;
   preferences: CustomerAccountPreferences;
+  useBackendAccount?: boolean;
+  emailVerified?: boolean;
+  smsEnabled?: boolean;
   onUpdatePreferences: (next: CustomerAccountPreferences) => void;
   onUpdateProfile: (next: CustomerProfile) => void;
   onOpenVendorPanel: () => void;
@@ -27,6 +30,9 @@ interface AccountSettingsPanelProps {
 export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({
   profile,
   preferences,
+  useBackendAccount = false,
+  emailVerified = false,
+  smsEnabled = false,
   onUpdatePreferences,
   onUpdateProfile,
   onOpenVendorPanel,
@@ -200,14 +206,27 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({
           </h3>
         </div>
 
-        {/* Honest Demo Scope Banner */}
+        {/* Honest Scope Banner */}
         <div className="rounded-[8px] border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)]/45 p-4 flex items-start gap-3 text-xs">
           <Info className="w-4 h-4 text-[var(--theme-accent)] shrink-0 mt-0.5" />
           <p className="text-[var(--theme-text-muted)] leading-relaxed">
-            <strong className="text-[var(--theme-text)]">
-              Güvenlik ve Prototip Sınırı:
-            </strong>{' '}
-            ARASTA bu aşamada canlı kimlik doğrulama sunucusuna bağlı değildir. Şifre değiştirme formu parola kurallarını doğrular ancak hiçbir parolayı tarayıcı belleğinde düz metin olarak saklamaz.
+            {useBackendAccount ? (
+              <>
+                <strong className="text-[var(--theme-text)]">
+                  Güvenlik ve Doğrulama Politikası:
+                </strong>{' '}
+                Aktif doğrulama kanalı yalnızca <strong>E-posta</strong>dır (
+                {emailVerified ? 'Doğrulandı' : 'Doğrulama bekliyor'}). SMS gönderimi ve SMS doğrulaması kapalıdır (
+                {smsEnabled ? 'Aktif' : 'Kapalı'}). Şifre sıfırlama işlemleri e-posta bağlantısı üzerinden yürütülür.
+              </>
+            ) : (
+              <>
+                <strong className="text-[var(--theme-text)]">
+                  Güvenlik ve Prototip Sınırı:
+                </strong>{' '}
+                ARASTA bu aşamada canlı kimlik doğrulama sunucusuna bağlı değildir. Şifre değiştirme formu parola kurallarını doğrular ancak hiçbir parolayı tarayıcı belleğinde düz metin olarak saklamaz.
+              </>
+            )}
           </p>
         </div>
 
