@@ -3,6 +3,7 @@ using Arasta.Api.Common;
 using Arasta.Api.Middleware;
 using Arasta.Application.Audit;
 using Arasta.Application.Catalog;
+using Arasta.Domain.Account;
 using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Common;
@@ -146,6 +147,19 @@ public sealed class ModerationController(
         };
 
         dbContext.ProductModerations.Add(record);
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = product.Store.Vendor.UserId,
+            Category = "sistem",
+            CategoryLabel = "Ürün Moderasyonu",
+            Title = $"Ürün moderasyon sonucu: {nextStatus}",
+            Message = $"“{product.Title}” ürününüzün durumu {nextStatus} olarak güncellendi. Not: {request.Reason.Trim()}",
+            TargetKind = "vendor",
+            TargetValue = "products",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await auditLogService.WriteAsync(
@@ -294,6 +308,19 @@ public sealed class ModerationController(
         };
 
         dbContext.StoreModerations.Add(record);
+        dbContext.UserNotifications.Add(new UserNotification
+        {
+            Id = Guid.NewGuid(),
+            UserId = store.Vendor.UserId,
+            Category = "sistem",
+            CategoryLabel = "Mağaza Moderasyonu",
+            Title = $"Mağaza moderasyon sonucu: {nextStatus}",
+            Message = $"“{store.StoreName}” mağazanızın durumu {nextStatus} olarak güncellendi. Not: {request.Reason.Trim()}",
+            TargetKind = "vendor",
+            TargetValue = "my-store",
+            EmailDispatchStatus = "in_app_only",
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await auditLogService.WriteAsync(

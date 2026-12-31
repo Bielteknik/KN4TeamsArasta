@@ -61,6 +61,13 @@ import {
   getModuleLabel,
 } from '../../utils/adminRbac';
 import { AdminAccessGate } from './AdminAccessGate';
+import {
+  AdminBackendCampaignsPanel,
+  AdminBackendProductsPanel,
+  AdminBackendReportsPanel,
+  AdminBackendSupportPanel,
+  AdminBackendVendorsPanel,
+} from './AdminBackendOperationsPanels';
 import { AdminBazaarCollectionsView } from './AdminBazaarCollectionsView';
 import { AdminCampaignsView } from './AdminCampaignsView';
 import { AdminContentView } from './AdminContentView';
@@ -610,34 +617,46 @@ export const PlatformAdminCenter: React.FC<PlatformAdminCenterProps> = ({
                 </button>
               </div>
             ) : activeModule === 'genel-bakis' ? (
-              <AdminOverviewView
-                session={session}
-                vendorRows={vendorRows}
-                productRows={productRows}
-                orders={orders}
-                auditLogs={auditLogs}
-                onNavigateModule={onNavigateAdmin}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendReportsPanel />
+              ) : (
+                <AdminOverviewView
+                  session={session}
+                  vendorRows={vendorRows}
+                  productRows={productRows}
+                  orders={orders}
+                  auditLogs={auditLogs}
+                  onNavigateModule={onNavigateAdmin}
+                />
+              )
             ) : activeModule === 'ureticiler' ? (
-              <AdminVendorsView
-                session={session}
-                vendorRows={vendorRows}
-                activeSubView={activeSubView ?? 'tumu'}
-                onChangeSubView={(sub) => onNavigateAdmin('ureticiler', sub)}
-                onApproveVendor={onApproveVendor}
-                onRejectVendor={onRejectVendor}
-                onSuspendVendor={onSuspendVendor}
-                onReactivateVendor={onReactivateVendor}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendVendorsPanel session={session} />
+              ) : (
+                <AdminVendorsView
+                  session={session}
+                  vendorRows={vendorRows}
+                  activeSubView={activeSubView ?? 'tumu'}
+                  onChangeSubView={(sub) => onNavigateAdmin('ureticiler', sub)}
+                  onApproveVendor={onApproveVendor}
+                  onRejectVendor={onRejectVendor}
+                  onSuspendVendor={onSuspendVendor}
+                  onReactivateVendor={onReactivateVendor}
+                />
+              )
             ) : activeModule === 'urunler' ? (
-              <AdminProductsView
-                session={session}
-                productRows={productRows}
-                activeSubView={activeSubView ?? 'tumu'}
-                onChangeSubView={(sub) => onNavigateAdmin('urunler', sub)}
-                onApproveProduct={onApproveProduct}
-                onRejectProduct={onRejectProduct}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendProductsPanel session={session} />
+              ) : (
+                <AdminProductsView
+                  session={session}
+                  productRows={productRows}
+                  activeSubView={activeSubView ?? 'tumu'}
+                  onChangeSubView={(sub) => onNavigateAdmin('urunler', sub)}
+                  onApproveProduct={onApproveProduct}
+                  onRejectProduct={onRejectProduct}
+                />
+              )
             ) : activeModule === 'siparisler' ? (
               <AdminOrdersView
                 session={session}
@@ -700,40 +719,52 @@ export const PlatformAdminCenter: React.FC<PlatformAdminCenterProps> = ({
                 onDeleteCollection={onDeleteCollection}
               />
             ) : activeModule === 'kampanyalar' ? (
-              <AdminCampaignsView
-                session={session}
-                activeSubView={activeSubView ?? 'kuponlar'}
-                onChangeSubView={(sub) => onNavigateAdmin('kampanyalar', sub)}
-                campaigns={campaigns}
-                campaignUsages={campaignUsages}
-                stores={stores}
-                products={products}
-                onUpsertCampaign={onUpsertCampaign}
-                onDeleteCampaign={onDeleteCampaign}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendCampaignsPanel session={session} />
+              ) : (
+                <AdminCampaignsView
+                  session={session}
+                  activeSubView={activeSubView ?? 'kuponlar'}
+                  onChangeSubView={(sub) => onNavigateAdmin('kampanyalar', sub)}
+                  campaigns={campaigns}
+                  campaignUsages={campaignUsages}
+                  stores={stores}
+                  products={products}
+                  onUpsertCampaign={onUpsertCampaign}
+                  onDeleteCampaign={onDeleteCampaign}
+                />
+              )
             ) : activeModule === 'mesajlar-destek' ? (
-              <AdminSupportView
-                session={session}
-                activeSubView={activeSubView ?? 'tumu'}
-                onChangeSubView={(sub) =>
-                  onNavigateAdmin('mesajlar-destek', sub)
-                }
-                tickets={supportTickets}
-                onUpdateTicket={onUpdateSupportTicket}
-                onAddTicketMessageOrNote={onAddSupportMessageOrNote}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendSupportPanel session={session} />
+              ) : (
+                <AdminSupportView
+                  session={session}
+                  activeSubView={activeSubView ?? 'tumu'}
+                  onChangeSubView={(sub) =>
+                    onNavigateAdmin('mesajlar-destek', sub)
+                  }
+                  tickets={supportTickets}
+                  onUpdateTicket={onUpdateSupportTicket}
+                  onAddTicketMessageOrNote={onAddSupportMessageOrNote}
+                />
+              )
             ) : activeModule === 'raporlar' ? (
-              <AdminReportsView
-                session={session}
-                activeSubView={activeSubView ?? 'sales'}
-                onChangeSubView={(sub) => onNavigateAdmin('raporlar', sub)}
-                orders={orders}
-                stores={stores}
-                products={products}
-                ledgerEntries={financeLedgerEntries}
-                campaignUsages={campaignUsages}
-                onExportReportCsv={onExportReportCsv}
-              />
+              session.authMode === 'backend_jwt' ? (
+                <AdminBackendReportsPanel />
+              ) : (
+                <AdminReportsView
+                  session={session}
+                  activeSubView={activeSubView ?? 'sales'}
+                  onChangeSubView={(sub) => onNavigateAdmin('raporlar', sub)}
+                  orders={orders}
+                  stores={stores}
+                  products={products}
+                  ledgerEntries={financeLedgerEntries}
+                  campaignUsages={campaignUsages}
+                  onExportReportCsv={onExportReportCsv}
+                />
+              )
             ) : (
               <AdminSecondaryModulesView
                 moduleId={activeModule}

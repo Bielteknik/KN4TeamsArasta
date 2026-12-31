@@ -1,4 +1,5 @@
 using Arasta.Domain.Account;
+using Arasta.Domain.Admin;
 using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Cms;
@@ -70,6 +71,10 @@ public sealed class ArastaDbContext(DbContextOptions<ArastaDbContext> options)
 
     public DbSet<SearchHistoryRecord> SearchHistories => Set<SearchHistoryRecord>();
     public DbSet<SearchQueryStat> SearchQueryStats => Set<SearchQueryStat>();
+
+    public DbSet<CampaignCoupon> CampaignCoupons => Set<CampaignCoupon>();
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+    public DbSet<SupportTicketMessage> SupportTicketMessages => Set<SupportTicketMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -4,6 +4,20 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 31 Aralık 2026 — PHASE 09.5.7: Platform Yönetimi, Moderasyon ve Operasyon Merkezinin Backend Entegrasyonu Tamamlandı
+
+- **Backend Platform Operasyonları:** `CampaignCoupon`, `SupportTicket`, `SupportTicketMessage` varlıkları ve `Category` SEO alanları (`SeoTitle`, `SeoDescription`) eklendi (`20261231162706_AddPlatformOperations` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `AdminCampaignsController`, `AdminSupportController`, `AdminReportsController`, `AdminNotificationsController` oluşturuldu ve `ModerationController` içine üretici `in_app_only` moderasyon bildirimi eklendi.
+- **Frontend Yönetim Merkezi Entegrasyonu:** `adminOperationsApi.ts` ve `AdminBackendOperationsPanels.tsx` eklendi; `PlatformAdminCenter.tsx` (`genel-bakis`, `ureticiler`, `urunler`, `kampanyalar`, `mesajlar-destek`, `raporlar`) ve `AdminBazaarCollectionsView.tsx` (kategoriler) `backend_jwt` modunda gerçek API'lere bağlandı.
+- **Açık Sınırlar:** Banka/EFT (`bankTransferConfigured: false`), SMTP (`emailDeliveryConfigured: false`) ve SMS (`smsEnabled: false`) kapalıdır.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **33/33 geçti**
+  - `PlatformOperationsRealIntegrationTests` (gerçek PostgreSQL): **1/1 geçti** (RBAC `403`, moderasyon, kategori SEO, kampanya, destek, raporlar)
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/platform-operations.spec.ts`): **1/1 geçti** (`12.7s`, yetkisiz rol testi ve `390x844` mobil responsive dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_7_PLATFORM_OPERATIONS_REPORT.md`
+
+---
+
 ## 31 Aralık 2026 — PHASE 09.5.6: Üretici Mağazası, Satıcı Operasyonları ve Backend Entegrasyonu Tamamlandı
 
 - **Backend Mağaza & Operasyon API'leri:** `Store` modeline logo/kapak medya referansları, destek telefonu/e-postası, adres, kargo politikası, sosyal bağlantılar ve SEO alanları eklendi (`20261231111014_AddVendorStoreExtendedFields` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `StoresController` (`/stores/me`, medya usage sync + audit log), `VendorOperationsController` (`/vendor/dashboard`, `/vendor/products`, `/vendor/notifications`) ve kullanıcı izolasyonlu `VendorMediaController` (`/vendor/media/*`) oluşturuldu.

@@ -17,7 +17,9 @@ public sealed record CategoryDto(
     bool IsArchived,
     int ProductCount,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string? SeoTitle = null,
+    string? SeoDescription = null);
 
 public sealed record CategoryTreeNodeDto(
     Guid Id,
@@ -38,7 +40,9 @@ public sealed record CreateCategoryRequest(
     string? Description,
     string? ImageUrl,
     int DisplayOrder = 0,
-    bool IsActive = true);
+    bool IsActive = true,
+    string? SeoTitle = null,
+    string? SeoDescription = null);
 
 public sealed record UpdateCategoryRequest(
     Guid? ParentCategoryId,
@@ -49,7 +53,9 @@ public sealed record UpdateCategoryRequest(
     string? ImageUrl,
     int DisplayOrder,
     bool IsActive,
-    bool IsArchived);
+    bool IsArchived,
+    string? SeoTitle = null,
+    string? SeoDescription = null);
 
 // ============================================================
 // VENDORS & STORES

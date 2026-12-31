@@ -12,6 +12,8 @@ public sealed class Category
     public int DisplayOrder { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsArchived { get; set; }
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeletedAtUtc { get; set; }

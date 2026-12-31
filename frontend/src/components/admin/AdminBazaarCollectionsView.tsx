@@ -13,6 +13,10 @@ import {
   updateBackendCollection,
   USE_BACKEND_CATALOG,
 } from '../../services/catalogApi';
+import {
+  createAdminCategoryApi,
+  updateAdminCategoryApi,
+} from '../../services/adminOperationsApi';
 import { BackendMediaAssetDetailDto } from '../../services/mediaApi';
 import { IMAGES } from '../../data/mallData';
 import {
@@ -554,15 +558,47 @@ export const AdminBazaarCollectionsView: React.FC<
       >
         {catEditor && (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              onUpsertCategory({
+              const nextCat = {
                 ...catEditor,
                 subCategories: subCatInput
                   .split(',')
                   .map((s) => s.trim())
                   .filter(Boolean),
-              });
+              };
+              if (isBackendMediaMode) {
+                const isUuid =
+                  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                    catEditor.id
+                  );
+                try {
+                  const saved = isUuid
+                    ? await updateAdminCategoryApi(catEditor.id, {
+                        name: catEditor.name,
+                        slug: catEditor.slug,
+                        subtitle: catEditor.subtitle,
+                        imageUrl: catEditor.image,
+                        displayOrder: catEditor.displayOrder,
+                        isActive: catEditor.isActive,
+                        isArchived: false,
+                      })
+                    : await createAdminCategoryApi({
+                        name: catEditor.name,
+                        slug: catEditor.slug,
+                        subtitle: catEditor.subtitle,
+                        imageUrl: catEditor.image,
+                        displayOrder: catEditor.displayOrder,
+                        isActive: catEditor.isActive,
+                      });
+                  onUpsertCategory({ ...nextCat, id: saved.id });
+                  setCatEditor(null);
+                } catch {
+                  // Keep drawer open on error
+                }
+                return;
+              }
+              onUpsertCategory(nextCat);
               setCatEditor(null);
             }}
             className="space-y-3.5 text-xs"

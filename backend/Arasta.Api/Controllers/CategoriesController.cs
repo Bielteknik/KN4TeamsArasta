@@ -154,6 +154,8 @@ public sealed class CategoriesController(
             DisplayOrder = request.DisplayOrder,
             IsActive = request.IsActive,
             IsArchived = false,
+            SeoTitle = request.SeoTitle?.Trim(),
+            SeoDescription = request.SeoDescription?.Trim(),
             CreatedAtUtc = DateTimeOffset.UtcNow,
             UpdatedAtUtc = DateTimeOffset.UtcNow
         };
@@ -214,6 +216,8 @@ public sealed class CategoriesController(
         category.DisplayOrder = request.DisplayOrder;
         category.IsActive = request.IsActive;
         category.IsArchived = request.IsArchived;
+        category.SeoTitle = request.SeoTitle?.Trim();
+        category.SeoDescription = request.SeoDescription?.Trim();
         category.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -308,5 +312,5 @@ public sealed class CategoriesController(
     private static CategoryDto MapDto(Category c, int productCount) => new(
         c.Id, c.ParentCategoryId, c.Slug, c.Name, c.Subtitle, c.Description,
         c.ImageUrl, c.DisplayOrder, c.IsActive, c.IsArchived, productCount,
-        c.CreatedAtUtc, c.UpdatedAtUtc);
+        c.CreatedAtUtc, c.UpdatedAtUtc, c.SeoTitle, c.SeoDescription);
 }
