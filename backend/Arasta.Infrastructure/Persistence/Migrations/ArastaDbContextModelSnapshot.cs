@@ -993,6 +993,9 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid?>("CoverMediaAssetId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1005,12 +1008,19 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                     b.Property<int>("FollowerCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GalleryImagesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("InstagramHandle")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LogoMediaAssetId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("LogoUrl")
                         .IsRequired()
@@ -1060,6 +1070,15 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<string>("SeoDescription")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SeoTitle")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ShippingPolicy")
+                        .HasColumnType("text");
+
                     b.Property<string>("ShortDescription")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -1070,10 +1089,17 @@ namespace Arasta.Infrastructure.Persistence.Migrations
                         .HasMaxLength(140)
                         .HasColumnType("character varying(140)");
 
+                    b.Property<string>("SocialLinksJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Specialty")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<string>("StoreAddress")
+                        .HasColumnType("text");
 
                     b.Property<string>("StoreName")
                         .IsRequired()
@@ -1082,6 +1108,12 @@ namespace Arasta.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Story")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SupportEmail")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SupportPhone")
                         .HasColumnType("text");
 
                     b.Property<string>("Title")

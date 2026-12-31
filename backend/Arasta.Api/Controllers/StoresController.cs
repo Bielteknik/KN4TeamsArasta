@@ -1,8 +1,13 @@
 using System.Security.Claims;
 using Arasta.Api.Common;
+using Arasta.Api.Middleware;
+using Arasta.Application.Audit;
 using Arasta.Application.Catalog;
+using Arasta.Domain.Audit;
 using Arasta.Domain.Catalog;
 using Arasta.Domain.Common;
+using Arasta.Domain.Identity;
+using Arasta.Domain.Media;
 using Arasta.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,8 +17,34 @@ namespace Arasta.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/stores")]
-public sealed class StoresController(ArastaDbContext dbContext) : ControllerBase
+public sealed class StoresController(
+    ArastaDbContext dbContext,
+    IAuditLogService auditLogService) : ControllerBase
 {
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> GetMyStore(CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 401, ApiErrorCodes.Unauthorized,
+                "Yetkisiz", "Kullanıcı kimliği doğrulanamadı.", "unauthorized");
+        }
+
+        var store = await dbContext.Stores.AsNoTracking()
+            .Include(s => s.Vendor)
+            .FirstOrDefaultAsync(s => s.Vendor.UserId == userId, cancellationToken);
+
+        if (store is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 404, ApiErrorCodes.NotFound,
+                "Mağaza bulunamadı", "Henüz bir mağazanız bulunmuyor.", "not-found");
+        }
+
+        return Ok(MapDto(store));
+    }
     [HttpGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetPublicStores(
@@ -209,6 +240,22 @@ public sealed class StoresController(ArastaDbContext dbContext) : ControllerBase
                 "Geçersiz çalışma durumu", "Çalışma durumu Open, Vacation veya Closed olmalıdır.", "validation-error");
         }
 
+        var logoAsset = await ResolveValidAssetAsync(request.LogoMediaAssetId, cancellationToken);
+        if (request.LogoMediaAssetId.HasValue && logoAsset is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Geçersiz logo medyası", "Seçilen logo medyası bulunamadı veya arşivlenmiş.", "business-rule-violation");
+        }
+
+        var coverAsset = await ResolveValidAssetAsync(request.CoverMediaAssetId, cancellationToken);
+        if (request.CoverMediaAssetId.HasValue && coverAsset is null)
+        {
+            return ApiProblemDetailsHelper.Create(
+                HttpContext, 422, ApiErrorCodes.BusinessRuleViolation,
+                "Geçersiz kapak medyası", "Seçilen kapak medyası bulunamadı veya arşivlenmiş.", "business-rule-violation");
+        }
+
         store.PrimaryCategoryId = request.PrimaryCategoryId;
         store.StoreName = request.StoreName.Trim();
         store.ArtisanName = request.ArtisanName.Trim();
@@ -220,17 +267,97 @@ public sealed class StoresController(ArastaDbContext dbContext) : ControllerBase
         store.Story = request.Story?.Trim() ?? string.Empty;
         store.Manifesto = request.Manifesto?.Trim() ?? string.Empty;
         store.Quote = request.Quote?.Trim() ?? string.Empty;
-        store.LogoUrl = request.LogoUrl?.Trim() ?? string.Empty;
-        store.CoverImageUrl = request.CoverImageUrl?.Trim() ?? string.Empty;
+        store.LogoUrl = !string.IsNullOrWhiteSpace(request.LogoUrl)
+            ? request.LogoUrl.Trim()
+            : logoAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(logoAsset.StorageKey)}"
+                : string.Empty;
+        store.LogoMediaAssetId = request.LogoMediaAssetId;
+        store.CoverImageUrl = !string.IsNullOrWhiteSpace(request.CoverImageUrl)
+            ? request.CoverImageUrl.Trim()
+            : coverAsset is not null
+                ? $"/api/v1/public/media/file?key={Uri.EscapeDataString(coverAsset.StorageKey)}"
+                : string.Empty;
+        store.CoverMediaAssetId = request.CoverMediaAssetId;
+        if (request.GalleryImagesJson is not null) store.GalleryImagesJson = request.GalleryImagesJson;
         store.ContactEmail = request.ContactEmail.Trim().ToLowerInvariant();
+        store.SupportPhone = request.SupportPhone?.Trim();
+        store.SupportEmail = request.SupportEmail?.Trim().ToLowerInvariant();
+        store.StoreAddress = request.StoreAddress?.Trim();
+        store.ShippingPolicy = request.ShippingPolicy?.Trim();
         store.InstagramHandle = request.InstagramHandle?.Trim();
         store.WebsiteUrl = request.WebsiteUrl?.Trim();
+        if (request.SocialLinksJson is not null) store.SocialLinksJson = request.SocialLinksJson;
+        store.SeoTitle = request.SeoTitle?.Trim();
+        store.SeoDescription = request.SeoDescription?.Trim();
         store.OperatingStatus = opStatus;
         store.DailyProductionCapacity = request.DailyProductionCapacity;
         store.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
+        await SyncStoreMediaUsagesAsync(store.Id, store.LogoMediaAssetId, store.CoverMediaAssetId, cancellationToken);
+
+        var corrId = HttpContext.Items[CorrelationIdMiddleware.HeaderName]?.ToString() ?? string.Empty;
+        await auditLogService.WriteAsync(
+            AuditLogEntry.Create(
+                userId, store.ArtisanName, "vendor",
+                AdminPermissionActions.Edit, AdminModuleIds.Ureticiler,
+                "Store", store.Id.ToString(),
+                "Üretici mağaza bilgileri güncellendi",
+                null,
+                $"{{\"storeName\":\"{store.StoreName}\",\"operatingStatus\":\"{store.OperatingStatus}\"}}",
+                corrId, AuditResult.Success, AuditSeverity.Info),
+            cancellationToken);
+
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(MapDto(store));
+    }
+
+    private async Task<MediaAsset?> ResolveValidAssetAsync(Guid? id, CancellationToken cancellationToken)
+    {
+        if (!id.HasValue) return null;
+        var asset = await dbContext.MediaAssets.FirstOrDefaultAsync(a => a.Id == id.Value, cancellationToken);
+        if (asset is null || asset.Status == MediaAssetStatus.Archived) return null;
+        return asset;
+    }
+
+    private async Task SyncStoreMediaUsagesAsync(
+        Guid storeId,
+        Guid? logoAssetId,
+        Guid? coverAssetId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.MediaUsages
+            .Where(u =>
+                (u.TargetType == MediaUsageTargetType.StoreLogo || u.TargetType == MediaUsageTargetType.StoreCover) &&
+                u.TargetId == storeId)
+            .ToListAsync(cancellationToken);
+        dbContext.MediaUsages.RemoveRange(existing);
+
+        var now = DateTimeOffset.UtcNow;
+        if (logoAssetId.HasValue)
+        {
+            dbContext.MediaUsages.Add(new MediaUsage
+            {
+                Id = Guid.NewGuid(),
+                MediaAssetId = logoAssetId.Value,
+                TargetType = MediaUsageTargetType.StoreLogo,
+                TargetId = storeId,
+                FieldName = "logo",
+                CreatedAtUtc = now
+            });
+        }
+        if (coverAssetId.HasValue)
+        {
+            dbContext.MediaUsages.Add(new MediaUsage
+            {
+                Id = Guid.NewGuid(),
+                MediaAssetId = coverAssetId.Value,
+                TargetType = MediaUsageTargetType.StoreCover,
+                TargetId = storeId,
+                FieldName = "coverImage",
+                CreatedAtUtc = now
+            });
+        }
     }
 
     internal static StoreDto MapDto(Store s) => new(
@@ -240,5 +367,8 @@ public sealed class StoresController(ArastaDbContext dbContext) : ControllerBase
         s.CoverImageUrl, s.ContactEmail, s.InstagramHandle, s.WebsiteUrl,
         s.OperatingStatus.ToString(), s.ModerationStatus.ToString(), s.IsPublished,
         s.RejectionReason, s.FollowerCount, s.CompletedOrders, s.DailyProductionCapacity,
-        s.CreatedAtUtc, s.UpdatedAtUtc);
+        s.CreatedAtUtc, s.UpdatedAtUtc,
+        s.LogoMediaAssetId, s.CoverMediaAssetId, s.GalleryImagesJson,
+        s.SupportPhone, s.SupportEmail, s.StoreAddress, s.ShippingPolicy,
+        s.SocialLinksJson, s.SeoTitle, s.SeoDescription);
 }

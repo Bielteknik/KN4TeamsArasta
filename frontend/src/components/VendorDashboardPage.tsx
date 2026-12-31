@@ -36,6 +36,7 @@ import {
   ProductionTask,
   StoreAnnouncement,
   StoreCollectionItem,
+  SubOrder,
   VendorConversation,
   VendorPayoutRecord,
   VendorReviewItem,
@@ -58,7 +59,31 @@ import {
   createMasterOrderFromAcceptedQuote,
   updateSubOrderShippingInfo,
 } from '../utils/commerce';
-import { extractVendorSubOrders } from './vendor/vendorUiHelpers';
+import { extractVendorSubOrders, VendorSubOrderRecord } from './vendor/vendorUiHelpers';
+import { ArastaApiError, getInMemoryAccessToken } from '../services/apiClient';
+import {
+  BackendProductDto,
+  BackendStoreDto,
+  fetchCatalogCategories,
+  mapBackendProductToFrontend,
+  mapBackendStoreToFrontend,
+  syncBackendProductImages,
+} from '../services/catalogApi';
+import {
+  BackendVendorSubOrderDto,
+  USE_BACKEND_VENDOR,
+  VendorDashboardDto,
+  createVendorProductApi,
+  getMyStoreApi,
+  getVendorDashboardApi,
+  listVendorOrdersApi,
+  listVendorProductsApi,
+  submitVendorProductModerationApi,
+  transitionVendorOrderApi,
+  updateVendorProductApi,
+} from '../services/vendorApi';
+import { VendorBackendOverviewPanel } from './vendor/VendorBackendOverviewPanel';
+import { VendorBackendStorePanel } from './vendor/VendorBackendStorePanel';
 import { VendorOverviewView } from './vendor/VendorOverviewView';
 import { VendorOrdersView } from './vendor/VendorOrdersView';
 import { VendorShippingView } from './vendor/VendorShippingView';
@@ -252,31 +277,87 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     onNotify(msg);
   };
 
-  // Vendor-local operational datasets (merged cleanly with live customerOrders & customerBulkQuotes)
+  // Vendor-local operational datasets (disabled in backend mode so demo data never leaks)
   const [vendorDemoOrders, setVendorDemoOrders] = useState<MasterOrder[]>(() =>
-    loadVendorStorage('orders', () => INITIAL_VENDOR_DEMO_ORDERS)
+    USE_BACKEND_VENDOR ? [] : loadVendorStorage('orders', () => INITIAL_VENDOR_DEMO_ORDERS)
   );
   const [vendorExtraQuotes, setVendorExtraQuotes] = useState<BulkQuoteRequest[]>(() =>
-    loadVendorStorage('quotes', () => INITIAL_VENDOR_EXTRA_QUOTES)
+    USE_BACKEND_VENDOR ? [] : loadVendorStorage('quotes', () => INITIAL_VENDOR_EXTRA_QUOTES)
   );
   const [tasks, setTasks] = useState<ProductionTask[]>(() =>
-    loadVendorStorage('tasks', () => INITIAL_PRODUCTION_TASKS)
+    USE_BACKEND_VENDOR ? [] : loadVendorStorage('tasks', () => INITIAL_PRODUCTION_TASKS)
   );
   const [conversations, setConversations] = useState<VendorConversation[]>(() =>
-    loadVendorStorage('conversations', () => INITIAL_VENDOR_CONVERSATIONS)
+    USE_BACKEND_VENDOR ? [] : loadVendorStorage('conversations', () => INITIAL_VENDOR_CONVERSATIONS)
   );
-  const [payouts] = useState<VendorPayoutRecord[]>(INITIAL_VENDOR_PAYOUTS);
+  const [payouts] = useState<VendorPayoutRecord[]>(
+    USE_BACKEND_VENDOR ? [] : INITIAL_VENDOR_PAYOUTS
+  );
   const [announcementsByStore, setAnnouncementsByStore] = useState<
     Record<string, StoreAnnouncement[]>
   >(() =>
-    loadVendorStorage('announcements', () => INITIAL_STORE_ANNOUNCEMENTS)
+    USE_BACKEND_VENDOR ? {} : loadVendorStorage('announcements', () => INITIAL_STORE_ANNOUNCEMENTS)
   );
   const [settingsByStore, setSettingsByStore] = useState<
     Record<string, VendorSettings>
-  >(() => loadVendorStorage('settings', () => INITIAL_VENDOR_SETTINGS));
+  >(() => (USE_BACKEND_VENDOR ? {} : loadVendorStorage('settings', () => INITIAL_VENDOR_SETTINGS)));
   const [reviews, setReviews] = useState<VendorReviewItem[]>(() =>
-    loadVendorStorage('reviews', () => buildInitialVendorReviews(stores, products))
+    USE_BACKEND_VENDOR ? [] : loadVendorStorage('reviews', () => buildInitialVendorReviews(stores, products))
   );
+
+  // Real backend vendor state (PHASE 09.5.6)
+  const [backendStoreDto, setBackendStoreDto] = useState<BackendStoreDto | null>(null);
+  const [backendDashboard, setBackendDashboard] = useState<VendorDashboardDto | null>(null);
+  const [backendProductDtos, setBackendProductDtos] = useState<BackendProductDto[]>([]);
+  const [backendOrders, setBackendOrders] = useState<BackendVendorSubOrderDto[]>([]);
+  const [backendCategoryIdBySlug, setBackendCategoryIdBySlug] = useState<Map<string, string>>(
+    () => new Map()
+  );
+  const [backendLoadState, setBackendLoadState] = useState<'idle' | 'loading' | 'success' | 'error'>(
+    () => (USE_BACKEND_VENDOR ? 'loading' : 'idle')
+  );
+  const [backendLoadError, setBackendLoadError] = useState<string | null>(null);
+
+  const loadBackendVendorWorkspace = React.useCallback(async () => {
+    if (!USE_BACKEND_VENDOR) return;
+    if (!getInMemoryAccessToken()) {
+      setBackendLoadState('error');
+      setBackendLoadError('Üretici panelini görüntülemek için üretici hesabınızla giriş yapmalısınız.');
+      return;
+    }
+    setBackendLoadState('loading');
+    setBackendLoadError(null);
+    try {
+      const [storeDto, dashDto, prodsPage, ordersPage, cats] = await Promise.all([
+        getMyStoreApi(),
+        getVendorDashboardApi(),
+        listVendorProductsApi({ page: 1, pageSize: 50 }),
+        listVendorOrdersApi(1, 30),
+        fetchCatalogCategories().catch(() => []),
+      ]);
+      setBackendStoreDto(storeDto);
+      setBackendDashboard(dashDto);
+      setBackendProductDtos(prodsPage.items);
+      setBackendOrders(ordersPage.items);
+      setBackendCategoryIdBySlug(
+        new Map<string, string>(cats.map((c) => [c.slug, c.id] as const))
+      );
+      setBackendLoadState('success');
+    } catch (err) {
+      setBackendLoadState('error');
+      setBackendLoadError(
+        err instanceof ArastaApiError
+          ? err.message
+          : 'Üretici mağaza verileri backend sunucusundan alınamadı.'
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (USE_BACKEND_VENDOR) {
+      void loadBackendVendorWorkspace();
+    }
+  }, [loadBackendVendorWorkspace]);
 
   useEffect(() => {
     try {
@@ -321,8 +402,11 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     reviews,
   ]);
 
-  const activeStore =
-    flagshipStores.find((s) => s.id === activeStoreId) || flagshipStores[0] || stores[0];
+  const activeStore = USE_BACKEND_VENDOR
+    ? backendStoreDto
+      ? mapBackendStoreToFrontend(backendStoreDto)
+      : undefined
+    : flagshipStores.find((s) => s.id === activeStoreId) || flagshipStores[0] || stores[0];
   const activeStoreIdSafe = activeStore?.id ?? '';
 
   const activeSettings: VendorSettings = settingsByStore[activeStoreIdSafe] || {
@@ -350,13 +434,191 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     () => [...customerOrders, ...vendorDemoOrders],
     [customerOrders, vendorDemoOrders]
   );
+  const backendMappedOrders = useMemo<VendorSubOrderRecord[]>(() => {
+    if (!USE_BACKEND_VENDOR || !activeStore) return [];
+    const mapBackendStatus = (s: string): OrderStatus => {
+      switch (s) {
+        case 'PendingPayment':
+          return 'Sipariş alındı';
+        case 'Paid':
+          return 'Sipariş onaylandı';
+        case 'Preparing':
+          return 'Üretimde';
+        case 'ReadyToShip':
+          return 'Hazırlandı';
+        case 'Shipped':
+          return 'Kargoya verildi';
+        case 'Delivered':
+          return 'Teslim edildi';
+        case 'Cancelled':
+          return 'İptal edildi';
+        case 'ReturnRequested':
+        case 'Returned':
+        case 'Refunded':
+          return 'İade tamamlandı';
+        default:
+          return 'Sipariş alındı';
+      }
+    };
+    return backendOrders.map((so) => {
+      const mappedStatus = mapBackendStatus(so.status);
+      const netProdKurus = Math.max(0, so.subtotalKurus - so.discountKurus);
+      const payableKurus = Math.max(0, netProdKurus + so.shippingKurus);
+      const subOrder: SubOrder = {
+        id: so.id,
+        subOrderNumber: so.subOrderNumber,
+        masterOrderId: so.masterOrderId,
+        storeId: so.storeId,
+        storeName: activeStore.storeName,
+        artisanName: activeStore.artisanName,
+        artisanCity: activeStore.city,
+        artisanPortrait: activeStore.profileImage,
+        status: mappedStatus,
+        productionStatus: mappedStatus === 'Üretimde' ? 'Üretimde' : 'Tamamlandı',
+        shippingStatus:
+          mappedStatus === 'Teslim edildi'
+            ? 'Teslim edildi'
+            : mappedStatus === 'Kargoya verildi'
+              ? 'Kargoya verildi'
+              : 'Kargo planlanıyor',
+        isConsolidatedShipment: false,
+        craftPrepLabel: '3–5 iş günü',
+        shippingTimeLabel: '1–2 iş günü',
+        estimatedDeliveryDate: '3–5 iş günü',
+        shippingFee: Math.round(so.shippingKurus / 100),
+        discountShare: Math.round(so.discountKurus / 100),
+        subtotal: Math.round(so.subtotalKurus / 100),
+        total: Math.round(payableKurus / 100),
+        carrierName: so.carrierName ?? 'Anlaşmalı Kargo',
+        trackingCode: so.trackingCode ?? undefined,
+        items: so.items.map((it) => ({
+          id: it.id,
+          productId: it.productId,
+          productTitle: it.productTitle,
+          productImage: '',
+          categoryLabel: '',
+          subCraft: '',
+          unitPrice: Math.round(it.unitPriceKurus / 100),
+          unitPriceKurus: it.unitPriceKurus,
+          quantity: it.quantity,
+          returnedQuantity: 0,
+          lineTotal: Math.round(it.lineTotalKurus / 100),
+          lineTotalKurus: it.lineTotalKurus,
+          discountShareKurus: 0,
+          netRevenueKurus: it.lineTotalKurus,
+          platformCommissionKurus: 0,
+          vendorNetPayoutKurus: it.lineTotalKurus,
+          itemStatus: 'Aktif',
+          deliveryDays: 3,
+          productionType: 'Hazır ürün',
+          craftPrepTime: '',
+          shippingTime: '',
+          selectedColor: it.variantName ?? undefined,
+        })),
+        financials: {
+          subtotalKurus: so.subtotalKurus,
+          discountShareKurus: so.discountKurus,
+          netProductRevenueKurus: netProdKurus,
+          shippingFeeKurus: so.shippingKurus,
+          platformCommissionRate: 0.1,
+          platformCommissionKurus: so.commissionKurus,
+          vendorNetPayoutKurus: so.vendorNetKurus,
+          payableTotalKurus: payableKurus,
+          cancelledAmountKurus: 0,
+          refundedAmountKurus: so.refundedKurus,
+          adjustedSubtotalKurus: Math.max(0, so.subtotalKurus - so.refundedKurus),
+          adjustedDiscountShareKurus: so.discountKurus,
+          adjustedShippingFeeKurus: so.shippingKurus,
+          adjustedPlatformCommissionKurus: so.commissionKurus,
+          adjustedVendorNetPayoutKurus: so.vendorNetKurus,
+          adjustedPayableTotalKurus: Math.max(0, payableKurus - so.refundedKurus),
+        },
+        statusHistory: [],
+        afterSalesRequests: [],
+      };
+      const masterOrder: MasterOrder = {
+        id: so.masterOrderId,
+        orderNumber: so.subOrderNumber,
+        createdAt: so.createdAtUtc,
+        isDemoSample: false,
+        demoSourceLabel: 'Gerçek API Siparişi',
+        shippingAddress: {
+          id: 'addr-backend',
+          title: 'Teslimat Adresi',
+          fullName: 'Müşteri',
+          phone: '',
+          city: '',
+          district: '',
+          addressLine: 'Kayıtlı Teslimat Adresi',
+          postalCode: '',
+          isDefault: true,
+          isDefaultBilling: true,
+        },
+        invoiceInfo: {
+          sameAsShipping: true,
+          invoiceType: 'individual',
+          fullNameOrTitle: 'Müşteri',
+          taxOrIdNumber: '',
+          city: '',
+          district: '',
+          addressLine: 'Kayıtlı Teslimat Adresi',
+        },
+        paymentMethod: 'credit-card',
+        paymentGateway: {
+          adapterId: 'demo-adapter',
+          provider: 'demo-placeholder',
+          status: 'demo_simulated',
+          scenario: 'success',
+          methodLabel: 'Backend',
+          transactionRef: so.masterOrderId,
+          currency: 'TRY',
+          authorizedAmountKurus: payableKurus,
+          integrationNote: 'Backend API Siparişi',
+        },
+        subOrders: [subOrder],
+        subtotal: Math.round(so.subtotalKurus / 100),
+        shippingTotal: Math.round(so.shippingKurus / 100),
+        discountTotal: Math.round(so.discountKurus / 100),
+        grandTotal: Math.round(payableKurus / 100),
+        financials: {
+          originalSubtotalKurus: so.subtotalKurus,
+          originalShippingTotalKurus: so.shippingKurus,
+          originalDiscountTotalKurus: so.discountKurus,
+          originalGrandTotalKurus: payableKurus,
+          platformCommissionRate: 0.1,
+          originalPlatformCommissionKurus: so.commissionKurus,
+          originalVendorNetPayoutKurus: so.vendorNetKurus,
+          cancelledTotalKurus: 0,
+          refundedTotalKurus: so.refundedKurus,
+          adjustedSubtotalKurus: so.subtotalKurus,
+          adjustedShippingTotalKurus: so.shippingKurus,
+          adjustedDiscountTotalKurus: so.discountKurus,
+          adjustedPlatformCommissionKurus: so.commissionKurus,
+          adjustedVendorNetPayoutKurus: so.vendorNetKurus,
+          adjustedGrandTotalKurus: Math.max(0, payableKurus - so.refundedKurus),
+        },
+      };
+      return { masterOrder, subOrder };
+    });
+  }, [backendOrders, activeStore]);
+
   const storeOrders = useMemo(
-    () => (activeStoreIdSafe ? extractVendorSubOrders(combinedOrders, activeStoreIdSafe) : []),
-    [combinedOrders, activeStoreIdSafe]
+    () =>
+      USE_BACKEND_VENDOR
+        ? backendMappedOrders
+        : activeStoreIdSafe
+          ? extractVendorSubOrders(combinedOrders, activeStoreIdSafe)
+          : [],
+    [backendMappedOrders, combinedOrders, activeStoreIdSafe]
   );
   const storeProducts = useMemo(
-    () => (activeStoreIdSafe ? products.filter((p) => p.storeId === activeStoreIdSafe) : []),
-    [products, activeStoreIdSafe]
+    () =>
+      USE_BACKEND_VENDOR
+        ? backendProductDtos.map(mapBackendProductToFrontend)
+        : activeStoreIdSafe
+          ? products.filter((p) => p.storeId === activeStoreIdSafe)
+          : [],
+    [backendProductDtos, products, activeStoreIdSafe]
   );
   const storeTasks = useMemo(
     () => (activeStoreIdSafe ? tasks.filter((t) => t.storeId === activeStoreIdSafe) : []),
@@ -387,6 +649,23 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
   );
   const storeAnnouncements = announcementsByStore[activeStoreIdSafe] || [];
 
+  const mapFrontendStatusToBackendTarget = (nextStatus: OrderStatus): string => {
+    switch (nextStatus) {
+      case 'Üretimde':
+        return 'Preparing';
+      case 'Hazırlandı':
+        return 'ReadyToShip';
+      case 'Kargoya verildi':
+        return 'Shipped';
+      case 'Teslim edildi':
+        return 'Delivered';
+      case 'İptal edildi':
+        return 'Cancelled';
+      default:
+        return 'Preparing';
+    }
+  };
+
   // Unified Order Mutators (sync back to customerOrders if owned by customer!)
   const handleUpdateOrderStatus = (
     masterOrderId: string,
@@ -394,6 +673,22 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     nextStatus: OrderStatus,
     note?: string
   ) => {
+    if (USE_BACKEND_VENDOR) {
+      const targetStatus = mapFrontendStatusToBackendTarget(nextStatus);
+      void transitionVendorOrderApi(subOrderId, { targetStatus, note })
+        .then((updated) => {
+          setBackendOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+          notifyVendor(`Sipariş durumu “${nextStatus}” olarak güncellendi.`);
+        })
+        .catch((err) => {
+          notifyVendor(
+            err instanceof ArastaApiError
+              ? err.message
+              : 'Sipariş durum geçişi backend tarafından reddedildi.'
+          );
+        });
+      return;
+    }
     const customerTarget = customerOrders.find((o) => o.id === masterOrderId);
     if (customerTarget) {
       const updated = applyAuthorizedSubOrderStatusChange(
@@ -456,6 +751,27 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     trackingCode: string,
     markAsShipped = false
   ) => {
+    if (USE_BACKEND_VENDOR) {
+      void transitionVendorOrderApi(subOrderId, {
+        targetStatus: markAsShipped ? 'Shipped' : 'ReadyToShip',
+        carrierName,
+        trackingCode,
+      })
+        .then((updated) => {
+          setBackendOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+          notifyVendor(
+            markAsShipped
+              ? `Kargo çıkışı onaylandı · Takip: ${trackingCode}`
+              : 'Kargo ve takip bilgileri kaydedildi.'
+          );
+        })
+        .catch((err) => {
+          notifyVendor(
+            err instanceof ArastaApiError ? err.message : 'Kargo bilgisi güncellenemedi.'
+          );
+        });
+      return;
+    }
     const customerTarget = customerOrders.find((o) => o.id === masterOrderId);
     if (customerTarget) {
       const updated = updateSubOrderShippingInfo(
@@ -775,6 +1091,47 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
     </div>
   );
 
+  if (USE_BACKEND_VENDOR && backendLoadState === 'loading') {
+    return (
+      <div className="min-h-screen bg-[#F5F0E8] text-[#20201F] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-[8px] border border-[#D9CEBE] bg-[#FFFFFF] p-8 text-center space-y-3">
+          <p className="text-sm font-semibold">Üretici paneli verileri yükleniyor...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (USE_BACKEND_VENDOR && (backendLoadState === 'error' || !activeStore)) {
+    return (
+      <div className="min-h-screen bg-[#F5F0E8] text-[#20201F] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-[8px] border border-[#D9CEBE] bg-[#FFFFFF] p-8 text-center space-y-4">
+          <h1 className="text-xl font-bold">Üretici Mağazası Erişimi</h1>
+          <p className="text-sm text-[#6B6257]">
+            {backendLoadError ||
+              'Gerçek backend modunda üretici mağazanız doğrulanamadı veya henüz mağaza kaydınız bulunmuyor.'}
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadBackendVendorWorkspace()}
+              className="px-4 py-2.5 rounded-[8px] border border-[#D5C6AE] text-xs font-semibold hover:border-[#20201F]"
+            >
+              Tekrar Dene
+            </button>
+            <button
+              type="button"
+              onClick={onExitVendorPanel}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[8px] bg-[#20201F] text-[#F5F0E8] text-xs font-semibold hover:opacity-90 transition-opacity"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Müşteri Çarşısına Dön</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!activeStore) {
     return (
       <div className="min-h-screen bg-[#F5F0E8] text-[#20201F] flex items-center justify-center p-6">
@@ -894,25 +1251,32 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
           className="flex-1 min-h-0 w-full min-w-0 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-16 sm:px-6 sm:pt-6 lg:px-7 xl:px-8 lg:pt-7 sm:pb-16"
         >
           {activeSection === 'overview' && (
-            <VendorOverviewView
-              store={activeStore}
-              vendorOrders={storeOrders}
-              products={storeProducts}
-              tasks={storeTasks}
-              conversations={storeConversations}
-              quotes={storeQuotes}
-              reviews={storeReviews}
-              settings={activeSettings}
-              onNavigate={handleNavigate}
-              onSelectOrder={(subOrderId) => {
-                setSelectedSubOrderId(subOrderId);
-                setActiveSection('orders');
-              }}
-              onSelectConversation={(convId) => {
-                setSelectedConversationId(convId);
-                setActiveSection('messages');
-              }}
-            />
+            USE_BACKEND_VENDOR && backendDashboard ? (
+              <VendorBackendOverviewPanel
+                dashboard={backendDashboard}
+                onNavigate={handleNavigate}
+              />
+            ) : (
+              <VendorOverviewView
+                store={activeStore}
+                vendorOrders={storeOrders}
+                products={storeProducts}
+                tasks={storeTasks}
+                conversations={storeConversations}
+                quotes={storeQuotes}
+                reviews={storeReviews}
+                settings={activeSettings}
+                onNavigate={handleNavigate}
+                onSelectOrder={(subOrderId) => {
+                  setSelectedSubOrderId(subOrderId);
+                  setActiveSection('orders');
+                }}
+                onSelectConversation={(convId) => {
+                  setSelectedConversationId(convId);
+                  setActiveSection('messages');
+                }}
+              />
+            )
           )}
 
           {activeSection === 'orders' && (
@@ -947,36 +1311,91 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
           )}
 
           {activeSection === 'products' && (
-            <VendorProductsView
-              products={storeProducts}
-              collections={activeStore.collections}
-              onAddNew={() => {
-                setEditingProduct(null);
-                setActiveSection('add-product');
-              }}
-              onEditProduct={(prod) => {
-                setEditingProduct(prod);
-                setActiveSection('add-product');
-              }}
-              onQuickUpdateProduct={(productId, patch) => {
-                const target = products.find((p) => p.id === productId);
-                if (!target) return;
-                onUpsertProduct({ ...target, ...patch }, true);
-              }}
-              onDuplicateProduct={(prod) => {
-                const copy: Product = {
-                  ...prod,
-                  id: `prod-copy-${Date.now()}`,
-                  title: `${prod.title} (Kopya)`,
-                  listingStatus: 'Taslak',
-                };
-                onUpsertProduct(copy, false);
-                notifyVendor(`“${prod.title}” taslak olarak çoğaltıldı.`);
-              }}
-              onDeleteProduct={(productId) => {
-                onDeleteProduct(productId);
-              }}
-            />
+            <div className="space-y-4">
+              {USE_BACKEND_VENDOR && backendProductDtos.some((p) => p.moderationStatus === 'Rejected' || p.moderationStatus === 'Draft') && (
+                <div className="rounded-[8px] border border-[#D5C6AE] bg-[#FFFDF9] p-4 space-y-2 text-xs">
+                  <p className="font-semibold text-[#20201F]">
+                    Taslak ve Moderasyon Durumları (Backend)
+                  </p>
+                  <div className="space-y-1.5">
+                    {backendProductDtos
+                      .filter((p) => p.moderationStatus !== 'Published')
+                      .map((bp) => (
+                        <div
+                          key={bp.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-[#D5C6AE]/50"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[#20201F]">{bp.title}</span>{' '}
+                            <span className="px-2 py-0.5 rounded-[4px] bg-[#F5F0E8] border border-[#D5C6AE] text-[10px] font-semibold">
+                              {bp.moderationStatus}
+                            </span>
+                            {bp.rejectionReason && (
+                              <p className="text-[11px] text-[#B91C1C] mt-0.5">
+                                Red Gerekçesi: {bp.rejectionReason}
+                              </p>
+                            )}
+                          </div>
+                          {(bp.moderationStatus === 'Draft' || bp.moderationStatus === 'Rejected') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void submitVendorProductModerationApi(bp.id)
+                                  .then((updated) => {
+                                    setBackendProductDtos((prev) =>
+                                      prev.map((x) => (x.id === updated.id ? updated : x))
+                                    );
+                                    notifyVendor(`“${bp.title}” moderasyona gönderildi.`);
+                                  })
+                                  .catch((err) => {
+                                    notifyVendor(
+                                      err instanceof ArastaApiError
+                                        ? err.message
+                                        : 'Moderasyona gönderilemedi.'
+                                    );
+                                  });
+                              }}
+                              className="px-3 py-1 rounded-[6px] bg-[#20201F] text-[#F5F0E8] text-[11px] font-semibold"
+                            >
+                              Moderasyona Gönder
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+              <VendorProductsView
+                products={storeProducts}
+                collections={activeStore.collections}
+                onAddNew={() => {
+                  setEditingProduct(null);
+                  setActiveSection('add-product');
+                }}
+                onEditProduct={(prod) => {
+                  setEditingProduct(prod);
+                  setActiveSection('add-product');
+                }}
+                onQuickUpdateProduct={(productId, patch) => {
+                  const target = storeProducts.find((p) => p.id === productId);
+                  if (!target) return;
+                  onUpsertProduct({ ...target, ...patch }, true);
+                }}
+                onDuplicateProduct={(prod) => {
+                  const copy: Product = {
+                    ...prod,
+                    id: `prod-copy-${Date.now()}`,
+                    title: `${prod.title} (Kopya)`,
+                    listingStatus: 'Taslak',
+                  };
+                  onUpsertProduct(copy, false);
+                  notifyVendor(`“${prod.title}” taslak olarak çoğaltıldı.`);
+                }}
+                onDeleteProduct={(productId) => {
+                  onDeleteProduct(productId);
+                }}
+              />
+            </div>
           )}
 
           {activeSection === 'add-product' && (
@@ -984,6 +1403,76 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
               store={activeStore}
               editingProduct={editingProduct}
               onSaveProduct={(prod, isEdit) => {
+                if (USE_BACKEND_VENDOR && backendStoreDto) {
+                  const catId =
+                    backendCategoryIdBySlug.get(prod.categorySlug) ??
+                    backendStoreDto.primaryCategoryId;
+                  const payload = {
+                    storeId: backendStoreDto.id,
+                    categoryId: catId,
+                    title: prod.title,
+                    shortDescription: prod.productionNote || prod.description.slice(0, 140),
+                    description: prod.description,
+                    subCraft: prod.subCraft,
+                    material: prod.material,
+                    dimensions: prod.dimensions,
+                    productionTime: prod.craftPrepTime,
+                    productionType: 'ReadyToShip',
+                    deliverySpeed:
+                      prod.deliverySpeed === 'week'
+                        ? 'Week'
+                        : prod.deliverySpeed === 'custom'
+                          ? 'Custom'
+                          : 'Fast',
+                    deliveryDays: prod.deliveryDays,
+                    stockPolicy: 'TrackInventory',
+                    priceKurus: Math.round(prod.price * 100),
+                    initialStock: prod.stock ?? 10,
+                  };
+                  const op =
+                    isEdit &&
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                      prod.id
+                    )
+                      ? updateVendorProductApi(prod.id, payload)
+                      : createVendorProductApi(payload);
+                  void op
+                    .then(async (saved) => {
+                      if (prod.gallery && prod.gallery.length > 0) {
+                        const synced = await syncBackendProductImages(
+                          saved.id,
+                          prod.gallery.map((g, idx) => ({
+                            mediaAssetId: g.mediaAssetId ?? null,
+                            url: g.src,
+                            altText: g.caption || saved.title,
+                            imageType: g.type,
+                            displayOrder: idx,
+                            isPrimary: idx === 0,
+                          }))
+                        );
+                        setBackendProductDtos((prev) => [
+                          synced,
+                          ...prev.filter((x) => x.id !== synced.id),
+                        ]);
+                      } else {
+                        setBackendProductDtos((prev) => [
+                          saved,
+                          ...prev.filter((x) => x.id !== saved.id),
+                        ]);
+                      }
+                      notifyVendor(`“${saved.title}” backend üzerinde kaydedildi.`);
+                      setEditingProduct(null);
+                      setActiveSection('products');
+                    })
+                    .catch((err) => {
+                      notifyVendor(
+                        err instanceof ArastaApiError
+                          ? err.message
+                          : 'Ürün backend kaydı başarısız.'
+                      );
+                    });
+                  return;
+                }
                 onUpsertProduct(prod, isEdit);
                 setEditingProduct(null);
                 setActiveSection('products');
@@ -1047,22 +1536,30 @@ export const VendorDashboardPage: React.FC<VendorDashboardPageProps> = ({
           )}
 
           {activeSection === 'my-store' && (
-            <VendorMyStoreView
-              store={activeStore}
-              announcements={storeAnnouncements}
-              onUpdateStore={(storeId, patch) => {
-                onUpdateStore(storeId, patch);
-                notifyVendor('Mağaza profili ve vitrin görselleri güncellendi.');
-              }}
-              onUpdateAnnouncements={(next) => {
-                setAnnouncementsByStore((prev) => ({
-                  ...prev,
-                  [activeStore.id]: next,
-                }));
-                notifyVendor('Mağaza duyuruları güncellendi.');
-              }}
-              onPreviewStore={() => onPreviewStorefront(activeStore.id)}
-            />
+            USE_BACKEND_VENDOR && backendStoreDto ? (
+              <VendorBackendStorePanel
+                storeDto={backendStoreDto}
+                onStoreUpdated={(next) => setBackendStoreDto(next)}
+                onNotify={notifyVendor}
+              />
+            ) : (
+              <VendorMyStoreView
+                store={activeStore}
+                announcements={storeAnnouncements}
+                onUpdateStore={(storeId, patch) => {
+                  onUpdateStore(storeId, patch);
+                  notifyVendor('Mağaza profili ve vitrin görselleri güncellendi.');
+                }}
+                onUpdateAnnouncements={(next) => {
+                  setAnnouncementsByStore((prev) => ({
+                    ...prev,
+                    [activeStore.id]: next,
+                  }));
+                  notifyVendor('Mağaza duyuruları güncellendi.');
+                }}
+                onPreviewStore={() => onPreviewStorefront(activeStore.id)}
+              />
+            )
           )}
 
           {activeSection === 'story' && (

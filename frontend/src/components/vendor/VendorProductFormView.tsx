@@ -14,7 +14,8 @@ import { CATEGORIES } from '../../data/mallData';
 import { CURATED_CRAFT_MEDIA } from '../../data/vendorDemoData';
 import { API_BASE_URL, ArastaApiError } from '../../services/apiClient';
 import { syncBackendProductImages, USE_BACKEND_CATALOG } from '../../services/catalogApi';
-import { BackendMediaAssetDetailDto } from '../../services/mediaApi';
+import { BackendMediaAssetDetailDto, BackendMediaAssetSummaryDto } from '../../services/mediaApi';
+import { listVendorMediaApi, uploadVendorMediaDirectApi } from '../../services/vendorApi';
 import { AdminUserSession } from '../../types/admin';
 import {
   ArtisanStore,
@@ -146,6 +147,51 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
   const [backendMediaModalOpen, setBackendMediaModalOpen] = useState(false);
   const canUseCentralMediaPicker =
     USE_BACKEND_CATALOG && adminSession?.authMode === 'backend_jwt';
+  const [vendorMediaItems, setVendorMediaItems] = useState<BackendMediaAssetSummaryDto[]>([]);
+  const [vendorMediaUploading, setVendorMediaUploading] = useState(false);
+
+  const loadVendorMediaForProduct = async () => {
+    try {
+      const res = await listVendorMediaApi(undefined, 1, 24);
+      setVendorMediaItems(res.items);
+    } catch {
+      // Ignore silent list error; upload still surfaces explicit error
+    }
+  };
+
+  const handleVendorDirectUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVendorMediaUploading(true);
+    setImageSavingError(null);
+    try {
+      const asset = await uploadVendorMediaDirectApi(
+        file,
+        title.trim() || file.name,
+        title.trim() || 'Ürün görseli'
+      );
+      const url =
+        asset.downloadUrl ||
+        `${API_BASE_URL}/public/media/file?key=${encodeURIComponent(asset.storageKey)}`;
+      setImageItems((prev) => [
+        ...prev,
+        {
+          src: url,
+          altText: asset.altText || asset.title || title || 'Ürün görseli',
+          mediaAssetId: asset.id,
+          isPrimary: prev.length === 0,
+        },
+      ]);
+      await loadVendorMediaForProduct();
+    } catch (err) {
+      setImageSavingError(
+        err instanceof ArastaApiError ? err.message : 'Ürün görseli yüklenemedi.'
+      );
+    } finally {
+      setVendorMediaUploading(false);
+    }
+  };
   const [customImageUrl, setCustomImageUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState(
     editingProduct?.videoUrl || 'Atölye yapım aşaması kısa videosu (01:20)'
@@ -729,6 +775,29 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
                 >
                   Medya Kütüphanesinden Seç
                 </button>
+              ) : USE_BACKEND_CATALOG ? (
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-semibold text-[#A58B68] hover:text-[#20201F] cursor-pointer">
+                    <span>{vendorMediaUploading ? 'Yükleniyor...' : 'Görsel Yükle'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => void handleVendorDirectUpload(e)}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !mediaPickerOpen;
+                      setMediaPickerOpen(next);
+                      if (next) void loadVendorMediaForProduct();
+                    }}
+                    className="text-xs font-semibold text-[#A58B68] hover:text-[#20201F]"
+                  >
+                    {mediaPickerOpen ? 'Medyamı Kapat' : 'Medyamdan Seç'}
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -886,7 +955,47 @@ export const VendorProductFormView: React.FC<VendorProductFormViewProps> = ({
               />
             )}
 
-            {mediaPickerOpen && (
+            {mediaPickerOpen && USE_BACKEND_CATALOG && !canUseCentralMediaPicker && (
+              <div className="p-3 rounded-[6px] bg-[#F5F0E8] border border-[#D5C6AE] max-h-56 overflow-y-auto space-y-2">
+                <p className="text-[11px] font-semibold text-[#34312C]">
+                  Üretici Medya Arşivi (Tıklayarak ekleyin)
+                </p>
+                {vendorMediaItems.length === 0 ? (
+                  <p className="text-[11px] text-[#6B6257]">Henüz yüklenmiş görseliniz bulunmuyor.</p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {vendorMediaItems.map((m) => {
+                      const url = `${API_BASE_URL}/public/media/file?key=${encodeURIComponent(m.storageKey)}`;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            setImageItems((prev) => [
+                              ...prev,
+                              {
+                                src: url,
+                                altText: m.altText || m.title || title || 'Ürün görseli',
+                                mediaAssetId: m.id,
+                                isPrimary: prev.length === 0,
+                              },
+                            ])
+                          }
+                          className="rounded-[6px] overflow-hidden border border-[#D5C6AE] text-left hover:border-[#20201F]"
+                        >
+                          <img src={url} alt={m.altText || m.title} className="w-full aspect-square object-cover" />
+                          <span className="block text-[9px] px-1 py-0.5 bg-[#FFFDF9] truncate text-[#20201F]">
+                            {m.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mediaPickerOpen && !USE_BACKEND_CATALOG && (
               <div className="p-3 rounded-[6px] bg-[#F5F0E8] border border-[#D5C6AE] max-h-56 overflow-y-auto space-y-2">
                 <p className="text-[11px] font-semibold text-[#34312C]">
                   ARASTA Zanaat Fotoğraf Arşivi (Tıklayarak ekleyin)

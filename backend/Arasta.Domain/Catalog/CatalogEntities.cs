@@ -60,10 +60,20 @@ public sealed class Store
     public string Manifesto { get; set; } = string.Empty;
     public string Quote { get; set; } = string.Empty;
     public string LogoUrl { get; set; } = string.Empty;
+    public Guid? LogoMediaAssetId { get; set; }
     public string CoverImageUrl { get; set; } = string.Empty;
+    public Guid? CoverMediaAssetId { get; set; }
+    public string GalleryImagesJson { get; set; } = "[]";
     public string ContactEmail { get; set; } = string.Empty;
+    public string? SupportPhone { get; set; }
+    public string? SupportEmail { get; set; }
+    public string? StoreAddress { get; set; }
+    public string? ShippingPolicy { get; set; }
     public string? InstagramHandle { get; set; }
     public string? WebsiteUrl { get; set; }
+    public string SocialLinksJson { get; set; } = "{}";
+    public string? SeoTitle { get; set; }
+    public string? SeoDescription { get; set; }
     public StoreOperatingStatus OperatingStatus { get; set; } = StoreOperatingStatus.Open;
     public ModerationStatus ModerationStatus { get; set; } = ModerationStatus.PendingReview;
     public bool IsPublished { get; set; }

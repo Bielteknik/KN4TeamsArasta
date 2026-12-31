@@ -105,7 +105,17 @@ public sealed record StoreDto(
     int CompletedOrders,
     int? DailyProductionCapacity,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    Guid? LogoMediaAssetId = null,
+    Guid? CoverMediaAssetId = null,
+    string GalleryImagesJson = "[]",
+    string? SupportPhone = null,
+    string? SupportEmail = null,
+    string? StoreAddress = null,
+    string? ShippingPolicy = null,
+    string SocialLinksJson = "{}",
+    string? SeoTitle = null,
+    string? SeoDescription = null);
 
 public sealed record CreateStoreRequest(
     Guid PrimaryCategoryId,
@@ -146,7 +156,17 @@ public sealed record UpdateStoreRequest(
     string? InstagramHandle,
     string? WebsiteUrl,
     string OperatingStatus,
-    int? DailyProductionCapacity);
+    int? DailyProductionCapacity,
+    Guid? LogoMediaAssetId = null,
+    Guid? CoverMediaAssetId = null,
+    string? GalleryImagesJson = null,
+    string? SupportPhone = null,
+    string? SupportEmail = null,
+    string? StoreAddress = null,
+    string? ShippingPolicy = null,
+    string? SocialLinksJson = null,
+    string? SeoTitle = null,
+    string? SeoDescription = null);
 
 // ============================================================
 // PRODUCTS, VARIANTS, STOCK & IMAGES

@@ -81,10 +81,16 @@ export interface BackendStoreDto {
   dailyProductionCapacity?: number | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  logoMediaAssetId?: string | null;
   coverMediaAssetId?: string | null;
-  cardImageUrl?: string;
-  cardMediaAssetId?: string | null;
-  coverAltText?: string;
+  galleryImagesJson?: string;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+  storeAddress?: string | null;
+  shippingPolicy?: string | null;
+  socialLinksJson?: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
 }
 
 export interface BackendProductImageDto {

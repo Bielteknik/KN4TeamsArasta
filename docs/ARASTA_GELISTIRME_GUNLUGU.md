@@ -4,6 +4,20 @@ Bu dosya, ARASTA projesinde tamamlanan mimari geçişler, veritabanı migration'
 
 ---
 
+## 31 Aralık 2026 — PHASE 09.5.6: Üretici Mağazası, Satıcı Operasyonları ve Backend Entegrasyonu Tamamlandı
+
+- **Backend Mağaza & Operasyon API'leri:** `Store` modeline logo/kapak medya referansları, destek telefonu/e-postası, adres, kargo politikası, sosyal bağlantılar ve SEO alanları eklendi (`20261231111014_AddVendorStoreExtendedFields` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `StoresController` (`/stores/me`, medya usage sync + audit log), `VendorOperationsController` (`/vendor/dashboard`, `/vendor/products`, `/vendor/notifications`) ve kullanıcı izolasyonlu `VendorMediaController` (`/vendor/media/*`) oluşturuldu.
+- **Frontend Üretici Paneli Entegrasyonu:** `vendorApi.ts`, `VendorBackendOverviewPanel.tsx` ve `VendorBackendStorePanel.tsx` eklendi; `VendorDashboardPage.tsx` ve `VendorProductFormView.tsx` gerçek backend API'leriyle bağlandı. Backend modunda demo sipariş/ödeme dizileri devre dışı bırakıldı.
+- **Açık Sınırlar:** Banka/EFT (`bankTransferConfigured: false`), SMTP (`emailDeliveryConfigured: false`) ve SMS (`smsEnabled: false`) kapalıdır; bildirimler uygulama içi (`in_app_only`) sunulur.
+- **Doğrulamalar:**
+  - `Arasta.UnitTests`: **32/32 geçti**
+  - `VendorOperationsRealIntegrationTests` (gerçek PostgreSQL): **1/1 geçti** (cross-vendor IDOR koruması dahil)
+  - Frontend `npm run lint && npm run build`: **0 hata**
+  - Playwright E2E (`e2e/vendor-operations.spec.ts`): **1/1 geçti** (`5.6s`, `390x844` mobil responsive dahil; test verileri temizlendi)
+- **Rapor:** `docs/ARASTA_PHASE_09_5_6_VENDOR_OPERATIONS_REPORT.md`
+
+---
+
 ## 31 Aralık 2026 — PHASE 09.5.5: Medya Yönetimi, MediaPicker ve Ürün Görseli Entegrasyonu Tamamlandı
 
 - **Backend Medya & Katalog Senkronizasyonu:** `Collection` modeline `CoverMediaAssetId`, `CardImageUrl`, `CardMediaAssetId`, `CoverAltText` eklendi (`20261231071857_AddCollectionMediaReferences` migration'ı `ejdercom_arastaDB` üzerine uygulandı). `ProductsController` içine `PUT /api/v1/products/{id}/images`, `CollectionsController` içine medya doğrulama/kullanım senkronizasyonu, `AdminMediaController` içine `DELETE` desteği ve koleksiyon referans koruması (`422 media-in-use`) eklendi.
